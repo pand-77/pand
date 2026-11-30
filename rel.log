@@ -1,16 +1,39 @@
-TAG=v5.8-r8
-PWD=/Users/runner/work/pand/pand
-total 8024
--rw-r--r--  1 runner  staff  4106736 Nov 30 14:18 XiaoXiongMao.ipa
---- gh
-gh version 2.98.0 (2026-08-20)
-https://github.com/cli/cli/releases/tag/v2.98.0
---- create
-https://github.com/pand-77/pand/releases/tag/v5.8-r8
-rc=0
---- list
-小熊猫 5.8 · r8	Latest	v5.8-r8	2026-11-30T14:18:27Z
-小熊猫 5.7 · r7		v5.7-r7	2026-11-30T14:00:30Z
-小熊猫 5.4 · r5		v5.4-r5	2026-11-30T13:32:32Z
-小熊猫 5.2 · r4		v5.2-r4	2026-11-30T13:16:55Z
-小熊猫 5.1 · r3		v5.1-r3	2026-11-30T13:06:26Z
+FAILED run=10 ver=5.9
+--- xcodebuild error:
+/Users/runner/work/pand/pand/s/App/PandaProbeViewController.swift:195:9: error: static member 'pendingLock' cannot be used on instance of type 'PandaProbeViewController'
+/Users/runner/work/pand/pand/s/App/PandaProbeViewController.swift:196:24: error: static member 'archive' cannot be used on instance of type 'PandaProbeViewController'
+/Users/runner/work/pand/pand/s/App/PandaProbeViewController.swift:197:9: error: static member 'pendingLock' cannot be used on instance of type 'PandaProbeViewController'
+/Users/runner/work/pand/pand/s/App/PandaProbeViewController.swift:208:66: error: cannot infer contextual base in reference to member 'utf8'
+--- xcodebuild tail:
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/s/App/TailingIdentity.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/s
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/s/App/TailingOutput.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/s
+    
+/Users/runner/work/pand/pand/s/App/TailingOutput.swift:244:53: warning: capture of 'buffer' with non-sendable type 'CVPixelBuffer' (aka 'CVBuffer') in an isolated closure; this is an error in the Swift 6 language mode
+                let source = CIImage(cvPixelBuffer: buffer)
+                                                    ^
+CoreVideo.CVBuffer:1:14: note: class 'CVBuffer' does not conform to the 'Sendable' protocol
+public class CVBuffer : _CFObject {
+             ^
+
+SwiftDriverJobDiscovery normal arm64 Emitting module for TDSCarKit (in target 'TDSCarKit' from project 'TDSCarKit')
+
+SwiftDriver\ Compilation\ Requirements TDSCarKit normal arm64 com.apple.xcode.tools.swift.compiler (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/s
+    builtin-Swift-Compilation-Requirements -- /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name TDSCarKit -O -enforce-exclusivity\=checked @/Users/runner/work/pand/pand/s/build/x/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/TDSCarKit.SwiftFileList -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk -target arm64-apple-ios16.0 -g -module-cache-path /Users/runner/work/pand/pand/s/build/x/ModuleCache.noindex -Xfrontend -serialize-debugging-options -swift-version 5 -I /Users/runner/work/pand/pand/s/build/x/Build/Products/Release-iphoneos -F /Users/runner/work/pand/pand/s/build/x/Build/Products/Release-iphoneos -c -j4 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/pand/pand/s/build/x/SDKStatCaches.noindex/iphoneos18.5-22F76-a529daf784b3616c7c04a36aeb7f5c05.sdkstatcache -output-file-map /Users/runner/work/pand/pand/s/build/x/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/TDSCarKit-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/pand/pand/s/build/x/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/TDSCarKit.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/pand/pand/s/build/x/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/pand/pand/s/build/x/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/pand/pand/s/build/x/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/TDSCarKit_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/pand/pand/s/build/x/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/TDSCarKit-generated-files.hmap -Xcc -I/Users/runner/work/pand/pand/s/build/x/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/TDSCarKit-own-target-headers.hmap -Xcc -I/Users/runner/work/pand/pand/s/build/x/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/TDSCarKit-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/pand/pand/s/build/x/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/TDSCarKit-project-headers.hmap -Xcc -I/Users/runner/work/pand/pand/s/build/x/Build/Products/Release-iphoneos/include -Xcc -I/Users/runner/work/pand/pand/s/Sources/CTDSCarKitCrypto/include -Xcc -I/Users/runner/work/pand/pand/s/build/x/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/pand/pand/s/build/x/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/pand/pand/s/build/x/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/DerivedSources -emit-objc-header -emit-objc-header-path /Users/runner/work/pand/pand/s/build/x/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/TDSCarKit-Swift.h -import-objc-header /Users/runner/work/pand/pand/s/App/TDSCarKit-Bridging-Header.h -pch-output-dir /Users/runner/work/pand/pand/s/build/x/Build/Intermediates.noindex/PrecompiledHeaders -working-directory /Users/runner/work/pand/pand/s -experimental-emit-module-separately -disable-cmo
+
+note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'TDSCarKit' from project 'TDSCarKit')
+** BUILD FAILED **
+
+
+The following build commands failed:
+	SwiftCompile normal arm64 Compiling\ PandaLogin.swift,\ PandaProbeViewController.swift,\ PandaProtocol.swift,\ PandaReverse.swift,\ PandaScan.swift,\ PandaSession.swift,\ PandaVideo.swift,\ PxcAutoStartProbe.swift,\ PxcConnection.swift,\ ReceiverConfiguration.swift,\ ReceiverViewController.swift,\ SameDeviceProbe.swift,\ SettingsUI.swift,\ ShouquConnection.swift,\ ShouquProtocol.swift,\ SupportViews.swift,\ SupporterDirectory.swift,\ TailingConnection.swift,\ TailingDiscovery.swift,\ TailingDisplayProfile.swift,\ TailingH264Decoder.swift,\ TailingIdentity.swift,\ TailingOutput.swift /Users/runner/work/pand/pand/s/App/PandaLogin.swift /Users/runner/work/pand/pand/s/App/PandaProbeViewController.swift /Users/runner/work/pand/pand/s/App/PandaProtocol.swift /Users/runner/work/pand/pand/s/App/PandaReverse.swift /Users/runner/work/pand/pand/s/App/PandaScan.swift /Users/runner/work/pand/pand/s/App/PandaSession.swift /Users/runner/work/pand/pand/s/App/PandaVideo.swift /Users/runner/work/pand/pand/s/App/PxcAutoStartProbe.swift /Users/runner/work/pand/pand/s/App/PxcConnection.swift /Users/runner/work/pand/pand/s/App/ReceiverConfiguration.swift /Users/runner/work/pand/pand/s/App/ReceiverViewController.swift /Users/runner/work/pand/pand/s/App/SameDeviceProbe.swift /Users/runner/work/pand/pand/s/App/SettingsUI.swift /Users/runner/work/pand/pand/s/App/ShouquConnection.swift /Users/runner/work/pand/pand/s/App/ShouquProtocol.swift /Users/runner/work/pand/pand/s/App/SupportViews.swift /Users/runner/work/pand/pand/s/App/SupporterDirectory.swift /Users/runner/work/pand/pand/s/App/TailingConnection.swift /Users/runner/work/pand/pand/s/App/TailingDiscovery.swift /Users/runner/work/pand/pand/s/App/TailingDisplayProfile.swift /Users/runner/work/pand/pand/s/App/TailingH264Decoder.swift /Users/runner/work/pand/pand/s/App/TailingIdentity.swift /Users/runner/work/pand/pand/s/App/TailingOutput.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+	SwiftCompile normal arm64 /Users/runner/work/pand/pand/s/App/PandaProbeViewController.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+	Building project TDSCarKit with scheme TDSCarKit and configuration Release
+(3 failures)
+--- generate_project tail:
+/Users/runner/work/pand/pand/s/TDSCarKit.xcodeproj
