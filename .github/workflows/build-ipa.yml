@@ -1,0 +1,76 @@
+name: build
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+concurrency:
+  group: build-ipa
+  cancel-in-progress: false
+jobs:
+  b:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: unpack
+        run: |
+          set -e
+          BEST=""; BESTV=""
+          for f in $(find . -name '*.zip' -size +1M 2>/dev/null); do
+            V=$(unzip -p "$f" VERSION 2>/dev/null | tr -d '\r\n ')
+            case "$V" in ''|*[!0-9.]*) continue;; esac
+            if [ -z "$BESTV" ] || [ "$(printf '%s\n%s\n' "$BESTV" "$V" | sort -V | tail -1)" = "$V" ]; then
+              BEST="$f"; BESTV="$V"
+            fi
+          done
+          if [ -z "$BEST" ]; then
+            echo "::error::仓库里没有任何带 VERSION 的源码包，先传 panda-src-xx.zip"
+            exit 1
+          fi
+          echo "选中源码包：$BEST（版本 $BESTV）"
+          echo "SOURCE_ZIP=$BEST" >> "$GITHUB_ENV"
+          echo "SOURCE_VER=$BESTV" >> "$GITHUB_ENV"
+          rm -rf s && mkdir -p s && unzip -q -o "$BEST" -d s
+          echo "PandaSession.swift: $(wc -c < s/App/PandaSession.swift) 字节"
+          echo "构建版本：$BESTV"
+      - name: build
+        run: |
+          set -o pipefail
+          cd s
+          python3 Tools/generate_project.py > g.log 2>&1 || { tail -20 g.log; echo "::error::generate_project.py failed"; exit 1; }
+          set +e
+          xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -derivedDataPath build/x > b.log 2>&1
+          rc=$?
+          set -e
+          tail -25 b.log
+          if [ "$rc" -ne 0 ]; then
+            grep -aE "error:" b.log | head -10 | while IFS= read -r l; do echo "::error::$l"; done
+            exit 1
+          fi
+          mkdir -p Payload Out
+          cp -R "$(find build/x/Build/Products -maxdepth 3 -name '*.app' | head -1)" Payload/
+          zip -qry "Out/XiaoXiongMao.ipa" Payload
+          ls -lh Out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa-${{ matrix.os }}
+          path: s/Out/XiaoXiongMao.ipa
+      - name: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${SOURCE_VER}-r${github.run_number}"
+          sleep $((RANDOM % 20))
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "已存在 $TAG，直接把 ipa 补上去"
+            gh release upload "$TAG" "s/Out/XiaoXiongMao.ipa" --clobber
+          else
+            gh release create "$TAG" "s/Out/XiaoXiongMao.ipa" \
+              --title "小熊猫 ${SOURCE_VER} · r${github.run_number}" \
+              --notes "源码版本 ${SOURCE_VER}（GitHub Actions 自动构建的未签名 ipa）" || \
+              gh release upload "$TAG" "s/Out/XiaoXiongMao.ipa" --clobber
+          fi
