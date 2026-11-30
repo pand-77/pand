@@ -1,22 +1,26 @@
 name: build
-on: [push, workflow_dispatch]
+
+on:
+  push:
+    paths-ignore:
+      - 'rel.log'
+  workflow_dispatch:
+
 permissions:
   contents: write
+
 concurrency:
   group: build-ipa
   cancel-in-progress: false
+
 jobs:
-  b:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15-intel]
-    runs-on: ${{ matrix.os }}
+  build:
+    runs-on: macos-15-intel
     timeout-minutes: 60
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
-      - name: unpack
+
+      - name: 选包解压
         run: |
           set -e
           BEST=""; BESTV=""
@@ -28,25 +32,26 @@ jobs:
             fi
           done
           if [ -z "$BEST" ]; then
-            echo "::error::仓库里没有任何带 VERSION 的源码包，先传 panda-src-xx.zip"
+            echo "::error::仓库里没有带 VERSION 的源码包"
             exit 1
           fi
-          echo "选中源码包：$BEST（版本 $BESTV）"
-          echo "SOURCE_ZIP=$BEST" >> "$GITHUB_ENV"
+          echo "选中：$BEST（版本 $BESTV）"
           echo "SOURCE_VER=$BESTV" >> "$GITHUB_ENV"
           rm -rf s && mkdir -p s && unzip -q -o "$BEST" -d s
-          echo "PandaSession.swift: $(wc -c < s/App/PandaSession.swift) 字节"
-          echo "构建版本：$BESTV"
-      - name: build
+          echo "PandaSession.swift $(wc -c < s/App/PandaSession.swift) 字节"
+
+      - name: 编译
         run: |
           set -o pipefail
           cd s
-          python3 Tools/generate_project.py > g.log 2>&1 || { tail -20 g.log; echo "::error::generate_project.py failed"; exit 1; }
+          python3 Tools/generate_project.py > g.log 2>&1 || { tail -20 g.log; exit 1; }
           set +e
-          xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -derivedDataPath build/x > b.log 2>&1
+          xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit -configuration Release \
+            -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            -derivedDataPath build/x > b.log 2>&1
           rc=$?
           set -e
-          tail -25 b.log
+          tail -15 b.log
           if [ "$rc" -ne 0 ]; then
             grep -aE "error:" b.log | head -10 | while IFS= read -r l; do echo "::error::$l"; done
             exit 1
@@ -55,22 +60,40 @@ jobs:
           cp -R "$(find build/x/Build/Products -maxdepth 3 -name '*.app' | head -1)" Payload/
           zip -qry "Out/XiaoXiongMao.ipa" Payload
           ls -lh Out
-      - uses: actions/upload-artifact@v4
+
+      - name: 传 artifact
+        uses: actions/upload-artifact@v4
         with:
-          name: ipa-${{ matrix.os }}
+          name: ipa
           path: s/Out/XiaoXiongMao.ipa
-      - name: release
+
+      - name: 发 release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          TAG="v${SOURCE_VER}-r${github.run_number}"
-          sleep $((RANDOM % 20))
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "已存在 $TAG，直接把 ipa 补上去"
-            gh release upload "$TAG" "s/Out/XiaoXiongMao.ipa" --clobber
-          else
-            gh release create "$TAG" "s/Out/XiaoXiongMao.ipa" \
-              --title "小熊猫 ${SOURCE_VER} · r${github.run_number}" \
-              --notes "源码版本 ${SOURCE_VER}（GitHub Actions 自动构建的未签名 ipa）" || \
-              gh release upload "$TAG" "s/Out/XiaoXiongMao.ipa" --clobber
-          fi
+          set +e
+          TAG="v${{ env.SOURCE_VER }}-r${{ github.run_number }}"
+          {
+            echo "TAG=$TAG"
+            echo "PWD=$(pwd)"
+            ls -l s/Out 2>&1
+            echo "--- gh"; gh --version 2>&1
+            echo "--- create"
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" "s/Out/XiaoXiongMao.ipa" --clobber 2>&1
+            else
+              gh release create "$TAG" "s/Out/XiaoXiongMao.ipa" \
+                --title "小熊猫 ${{ env.SOURCE_VER }} · r${{ github.run_number }}" \
+                --notes "源码版本 ${{ env.SOURCE_VER }}，未签名 ipa，用巨魔安装。" 2>&1
+            fi
+            echo "rc=$?"
+            echo "--- list"; gh release list 2>&1 | head -5
+          } > /tmp/rel.log 2>&1
+          tail -40 /tmp/rel.log
+          cp /tmp/rel.log rel.log
+          git config user.name "build-bot"
+          git config user.email "build-bot@users.noreply.github.com"
+          git add -f rel.log
+          git commit -q -m "build status r${{ github.run_number }} [skip ci]" 2>&1 | tail -2
+          git push -q 2>&1 | tail -3
