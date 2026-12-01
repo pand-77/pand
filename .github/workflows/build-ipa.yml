@@ -38,6 +38,12 @@ jobs:
           echo "选中：$BEST（版本 $BESTV）"
           echo "SOURCE_VER=$BESTV" >> "$GITHUB_ENV"
           rm -rf s && mkdir -p s && unzip -q -o "$BEST" -d s
+          # 仓库里的 patch/ 目录用来覆盖包内文件：改一行脚本不用重传几 MB 的 zip
+          if [ -d patch ]; then
+            echo "应用 patch/ 覆盖："
+            find patch -type f | sed 's/^/  /'
+            cp -R patch/. s/
+          fi
           # 两种包：带 Inject/base 的是「注入版」（亿连挂进 1.0.5），不带的是老的自建 App。
           if ls s/Inject/base/*.ipa >/dev/null 2>&1; then
             echo "包型：注入版（基于 1.0.5 基底）"
