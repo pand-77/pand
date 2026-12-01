@@ -57,8 +57,20 @@ patch_any('App/PandaSession.swift',
           'static var liveStyle: Int = 1',
           '默认封装改回风格 1（4 字节小端长度 + annex-B 整帧）')
 
-patch_any('Inject/PandaInject.swift', ['注入版 v9.5 已加载', '注入版 v9.8 已加载', '注入版 v9.9 已加载'], '注入版 v9.10 已加载', '注入版版本号')
-patch_any('Inject/PandaInject.swift', ['亿连 v9.5 ·', '亿连 v9.8 ·', '亿连 v9.9 ·'], '亿连 v9.10 ·', '状态条版本号')
+patch_any('Inject/PandaInject.swift', ['注入版 v9.5 已加载', '注入版 v9.8 已加载', '注入版 v9.9 已加载', '注入版 v9.10 已加载'], '注入版 v9.11 已加载', '注入版版本号')
+patch_any('Inject/PandaInject.swift', ['亿连 v9.5 ·', '亿连 v9.8 ·', '亿连 v9.9 ·', '亿连 v9.10 ·'], '亿连 v9.11 ·', '状态条版本号')
+
+# 真机 07:41:00 那轮：注入启动后 12 秒等不到 CarPlay 像素就永久退回 ReplayKit，
+# 而 CarPlay 是用户点「本机 CarPlay」之后再 ~8 秒才出首帧（07:41:41 启动 → 07:41:49 首帧）。
+# 用户手慢一点就整个废掉，推给车机的是手机桌面镜像。窗口放到 60 秒。
+patch('App/PandaScreen.swift',
+      'queue.asyncAfter(deadline: .now() + 12)',
+      'queue.asyncAfter(deadline: .now() + 60)',
+      'CarPlay 像素等待窗口 12s → 60s')
+patch('App/PandaScreen.swift',
+      '⚠ 2.5 秒没收到 CarPlay 像素 · 先退回 ReplayKit 出画面',
+      '⚠ 60 秒没收到 CarPlay 像素 · 先退回 ReplayKit 出画面',
+      '兜底日志改成真实秒数')
 
 # 仓库里的注入入口还是 v9.5 那份：autoCycle = true（会每轮换封装）且没有 liveStyle。
 # 真机已经确认「风格 1 + 不轮换」才是对的，这里一次性改死，别让两处默认值互相打架。
