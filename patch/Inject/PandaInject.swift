@@ -2,6 +2,7 @@ import AVFoundation
 import CoreMedia
 import CoreVideo
 import Foundation
+import Network
 import ObjectiveC
 import UIKit
 
@@ -30,9 +31,22 @@ enum TDSInjectLog {
     /// 最后一条消息，给屏上状态条的第二行用。
     private static let lock = NSLock()
     private static var lastLine = ""
+    /// 只保留“有用的”那条：进度类刷屏（已转交/解码）不覆盖它，
+    /// 免得车机刚连上那一句被 10 秒一次的进度冲掉。
+    private static var importantLine = ""
     static var latest: String {
         lock.lock(); defer { lock.unlock() }
-        return lastLine
+        return importantLine.isEmpty ? lastLine : importantLine
+    }
+
+    /// 把日志尾部捞出来（日志页用）
+    static func tail(maxLines: Int) -> String {
+        guard let text = try? String(contentsOfFile: path, encoding: .utf8) else {
+            return "（还没有日志）\n"
+        }
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        let start = max(0, lines.count - maxLines)
+        return lines[start...].joined(separator: "\n")
     }
 
     /// 宿主自己的日志。App 里那个「导出日志」导出的是 carwithin-*.log，
@@ -94,7 +108,12 @@ enum TDSInjectLog {
 
     static func write(_ message: String) {
         NSLog("[注入] %@", message)
-        lock.lock(); lastLine = message; lock.unlock()
+        lock.lock()
+        lastLine = message
+        if !message.hasPrefix("已转交") && !message.hasPrefix("解码：") {
+            importantLine = message
+        }
+        lock.unlock()
         let now = stamp.string(from: Date())
         queue.async {
             let own = "[" + now + "] " + message + "\n"
@@ -114,6 +133,53 @@ enum TDSInjectLog {
 }
 
 func TDSLog(_ message: String) { TDSInjectLog.write(message) }
+
+// MARK: - 日志页（浏览器直接看）
+
+/// 宿主的「导出日志」只会导出它自己的日志，我们的话进不去；
+/// 所以自己开一个只读的 HTTP 页，Safari 打开就能看到亿连这边的完整日志。
+final class TDSLogServer {
+    static let shared = TDSLogServer()
+
+    private let queue = DispatchQueue(label: "tds.log.server")
+    private var listener: NWListener?
+
+    func start(port: UInt16 = 9788) {
+        guard listener == nil, let endpoint = NWEndpoint.Port(rawValue: port) else { return }
+        do {
+            let listener = try NWListener(using: .tcp, on: endpoint)
+            listener.newConnectionHandler = { [weak self] connection in
+                self?.serve(connection)
+            }
+            listener.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    TDSLog("✓ 日志页已开：Safari 打开 http://本机IP:\(port)")
+                case let .failed(error):
+                    TDSLog("✗ 日志页端口起不来：\(error)")
+                default:
+                    break
+                }
+            }
+            listener.start(queue: queue)
+            self.listener = listener
+        } catch {
+            TDSLog("✗ 日志页起不来：\(error)")
+        }
+    }
+
+    private func serve(_ connection: NWConnection) {
+        connection.start(queue: queue)
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { data, _, _, _ in
+            guard data != nil else { connection.cancel(); return }
+            let body = TDSInjectLog.tail(maxLines: 400)
+            let head = "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\n"
+                + "Content-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n"
+            connection.send(content: Data((head + body).utf8),
+                            completion: .contentProcessed { _ in connection.cancel() })
+        }
+    }
+}
 
 // MARK: - 屏上状态条
 
@@ -170,7 +236,7 @@ final class TDSBadge {
         let car = connected ? "已连" : "未连"
         var detail = TDSInjectLog.latest
         if detail.count > 26 { detail = String(detail.suffix(26)) }
-        label?.text = "亿连 v9.2 · 样本 \(samples) 帧 \(fed) · 车机 \(car)\n" + detail
+        label?.text = "亿连 v9.3 · 样本 \(samples) 帧 \(fed) · 车机 \(car)\n" + detail
     }
 }
 
@@ -293,9 +359,10 @@ enum TDSInject {
 @_cdecl("tdspanda_init")
 public func tdspandaInit() {
     DispatchQueue.main.async {
-        TDSLog("注入版 v9.2 已加载")
+        TDSLog("注入版 v9.3 已加载")
         TDSInject.installHook()
         TDSBadge.shared.show()
+        TDSLogServer.shared.start()
         // 让宿主先把界面和 CarPlay 接收器准备好，再挂亿连，避免抢端口
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
             TDSInject.start()
