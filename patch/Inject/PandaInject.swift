@@ -27,12 +27,44 @@ enum TDSInjectLog {
         return formatter
     }()
 
-    /// 宿主自己的日志。App 里那个「导出日志」只导出 carwithin-*.log，
+    /// 最后一条消息，给屏上状态条的第二行用。
+    private static let lock = NSLock()
+    private static var lastLine = ""
+    static var latest: String {
+        lock.lock(); defer { lock.unlock() }
+        return lastLine
+    }
+
+    /// 宿主自己的日志。App 里那个「导出日志」导出的是 carwithin-*.log，
     /// 把我们的话追加进去，用户按原来的习惯导出就能看到亿连在干什么。
-    /// 它不一定在 Documents，所以整个沙盒捞一遍，取最新改动的那一个。
+    /// 它不一定在 Documents，所以按常见目录挨个找，取最新改动的那一个。
     private static var mirror: URL?
     private static var lastLookup = Date.distantPast
     private static var mirrorMisses = 0
+
+    private static func newestLog(in dir: String, depth: Int) -> URL? {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir) else { return nil }
+        var best: URL?
+        var bestDate = Date.distantPast
+        for name in names {
+            let url = URL(fileURLWithPath: dir).appendingPathComponent(name)
+            var isDir: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else { continue }
+            if isDir.boolValue {
+                if depth > 0, let nested = newestLog(in: url.path, depth: depth - 1),
+                   let date = try? nested.resourceValues(forKeys: [.contentModificationDateKey])
+                    .contentModificationDate, date > bestDate {
+                    bestDate = date; best = nested
+                }
+                continue
+            }
+            guard name.hasPrefix("carwithin-"), name.hasSuffix(".log") else { continue }
+            let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey])
+                .contentModificationDate) ?? .distantPast
+            if date > bestDate { bestDate = date; best = url }
+        }
+        return best
+    }
 
     private static func mirrorTarget() -> URL? {
         if let current = mirror, FileManager.default.fileExists(atPath: current.path) { return current }
@@ -42,18 +74,13 @@ enum TDSInjectLog {
         let root = NSHomeDirectory()
         var best: URL?
         var bestDate = Date.distantPast
-        if let walker = FileManager.default.enumerator(atPath: root) {
-            var visited = 0
-            for case let relative as String in walker {
-                visited += 1
-                if visited > 4000 { break }
-                let name = (relative as NSString).lastPathComponent
-                guard name.hasPrefix("carwithin-"), name.hasSuffix(".log") else { continue }
-                let url = URL(fileURLWithPath: root).appendingPathComponent(relative)
-                let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey])
-                    .contentModificationDate) ?? .distantPast
-                if date > bestDate { bestDate = date; best = url }
-            }
+        // Documents 里没有就往下扎，Library 里目录多，深度给足但不无限递归
+        for candidate in [root + "/Documents", root + "/Library/Caches",
+                          root + "/Library/Application Support", root + "/Library", root + "/tmp"] {
+            guard let url = newestLog(in: candidate, depth: 3),
+                  let date = try? url.resourceValues(forKeys: [.contentModificationDateKey])
+                    .contentModificationDate else { continue }
+            if date > bestDate { bestDate = date; best = url }
         }
         mirror = best
         if best == nil {
@@ -67,6 +94,7 @@ enum TDSInjectLog {
 
     static func write(_ message: String) {
         NSLog("[注入] %@", message)
+        lock.lock(); lastLine = message; lock.unlock()
         let now = stamp.string(from: Date())
         queue.async {
             let own = "[" + now + "] " + message + "\n"
@@ -119,11 +147,12 @@ final class TDSBadge {
         window.isUserInteractionEnabled = false
         let host = UIViewController()
         host.view.backgroundColor = .clear
-        let label = UILabel(frame: CGRect(x: 10, y: 46, width: 250, height: 20))
-        label.font = UIFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        let label = UILabel(frame: CGRect(x: 10, y: 46, width: 300, height: 34))
+        label.font = UIFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium)
         label.textColor = .white
         label.backgroundColor = UIColor.black.withAlphaComponent(0.55)
         label.textAlignment = .center
+        label.numberOfLines = 2
         label.layer.cornerRadius = 6
         label.clipsToBounds = true
         label.autoresizingMask = [.flexibleWidth]
@@ -139,7 +168,9 @@ final class TDSBadge {
 
     func refresh() {
         let car = connected ? "已连" : "未连"
-        label?.text = "亿连 v9.2 · 样本 \(samples) 帧 \(fed) · 车机 \(car)"
+        var detail = TDSInjectLog.latest
+        if detail.count > 26 { detail = String(detail.suffix(26)) }
+        label?.text = "亿连 v9.2 · 样本 \(samples) 帧 \(fed) · 车机 \(car)\n" + detail
     }
 }
 
