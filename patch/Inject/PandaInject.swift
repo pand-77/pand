@@ -171,9 +171,33 @@ final class TDSLogServer {
     private func serve(_ connection: NWConnection) {
         connection.start(queue: queue)
         connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { data, _, _, _ in
-            guard data != nil else { connection.cancel(); return }
-            let body = TDSInjectLog.tail(maxLines: 400)
-            let head = "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\n"
+            let request = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            let path = request.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
+            var body: String
+            var extra = ""
+            var type = "text/plain; charset=utf-8"
+            if path.hasPrefix("/dl") {
+                // 一键下载成 txt，Safari 存到「文件」里，再转发出来
+                body = TDSInjectLog.tail(maxLines: 3000)
+                extra = "Content-Disposition: attachment; filename=panda-inject.txt\r\n"
+            } else if path.hasPrefix("/log") {
+                body = TDSInjectLog.tail(maxLines: 300)
+            } else {
+                type = "text/html; charset=utf-8"
+                // HTML 里统一用单引号，省得跟 Swift 字符串转义打架
+                body = "<!DOCTYPE html><meta name='viewport' content='width=device-width'>"
+                    + "<body style='font:17px -apple-system;margin:24px'>"
+                    + "<h3>亿连日志</h3>"
+                    + "<p><a style='display:block;padding:16px;margin:12px 0;background:#0a84ff;"
+                    + "color:#fff;border-radius:10px;text-align:center;text-decoration:none' "
+                    + "href='/dl'>下载日志（panda-inject.txt）</a></p>"
+                    + "<p><a style='display:block;padding:16px;margin:12px 0;background:#3a3a3c;"
+                    + "color:#fff;border-radius:10px;text-align:center;text-decoration:none' "
+                    + "href='/log'>在线查看</a></p>"
+                    + "<p style='color:#888;font-size:13px'>文件会存到「文件」App 的下载项里。</p>"
+                    + "</body>"
+            }
+            let head = "HTTP/1.1 200 OK\r\nContent-Type: \(type)\r\n" + extra
                 + "Content-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n"
             connection.send(content: Data((head + body).utf8),
                             completion: .contentProcessed { _ in connection.cancel() })
@@ -236,7 +260,7 @@ final class TDSBadge {
         let car = connected ? "已连" : "未连"
         var detail = TDSInjectLog.latest
         if detail.count > 26 { detail = String(detail.suffix(26)) }
-        label?.text = "亿连 v9.3 · 样本 \(samples) 帧 \(fed) · 车机 \(car)\n" + detail
+        label?.text = "亿连 v9.4 · 样本 \(samples) 帧 \(fed) · 车机 \(car)\n" + detail
     }
 }
 
@@ -359,7 +383,7 @@ enum TDSInject {
 @_cdecl("tdspanda_init")
 public func tdspandaInit() {
     DispatchQueue.main.async {
-        TDSLog("注入版 v9.3 已加载")
+        TDSLog("注入版 v9.4 已加载")
         TDSInject.installHook()
         TDSBadge.shared.show()
         TDSLogServer.shared.start()
