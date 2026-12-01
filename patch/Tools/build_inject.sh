@@ -36,8 +36,14 @@ patch('App/PandaSession.swift',
       r'let key = "\(width)x\(height)"',
       '预热源 key 去掉码率')
 
-patch('Inject/PandaInject.swift', '注入版 v9.5 已加载', '注入版 v9.7 已加载', '注入版版本号')
-patch('Inject/PandaInject.swift', '亿连 v9.5 ·', '亿连 v9.7 ·', '状态条版本号')
+# 车机在 10710 上自己就用 RV 8 字节头说话（首包 72 00 00 00 00 00 00 00），
+# 我们却按「4 字节长度 + annex-B」推，它把前 2 字节当命令解析，收到 1~2 帧就 reset。
+# 所以默认改成风格 8：8 字节头 [0x0073][长度 LE16][0,0,0,0] + annex-B，
+# 正好是它对 0x0072 的 RLY 应答。
+patch('App/PandaSession.swift', 'static var liveStyle: Int = 1', 'static var liveStyle: Int = 8', '默认封装改 0x0073 RV 头')
+
+patch('Inject/PandaInject.swift', '注入版 v9.5 已加载', '注入版 v9.8 已加载', '注入版版本号')
+patch('Inject/PandaInject.swift', '亿连 v9.5 ·', '亿连 v9.8 ·', '状态条版本号')
 FIX
 
 # 1) 唯一的 ObjC 文件：dylib 的构造函数，负责回调 Swift 入口
