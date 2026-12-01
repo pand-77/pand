@@ -53,14 +53,15 @@ codesign -f -s - "$APP/Frameworks/libTDSPanda.dylib"
 codesign -f -s - --deep "$APP" || codesign -f -s - "$APP"
 
 # 5) 打包
-# 坑：Payload 目录必须先建好再 cp。不建的话 `cp -R app Payload/` 会把 app 的内容
-# 直接铺成 Payload/ 自己（macOS 的 cp 会在目标不存在时把源当成目标本身），
-# 打出来的 ipa 里就没有 Payload/xxx.app 这一层，装上去必然失败。
+# 坑一：Payload 目录必须先建好再 cp。不建的话 `cp -R app Payload/` 会把 app 的内容
+# 直接铺成 Payload/ 自己，打出来的 ipa 里没有 Payload/xxx.app 这一层，装不上去。
+# 坑二：校验路径里的目录名带 .app、可执行文件名不带，两个名字不能混用。
 rm -rf Payload && mkdir -p Payload
 cp -R "$APP" Payload/
-APPNAME="$(basename "$APP")"
-if [ ! -f "Payload/$APPNAME/$APPNAME" ]; then
-  echo "::error::打包结构不对：Payload/$APPNAME/$APPNAME 不存在"
+APPNAME="$(basename "$APP")"          # TDSCarKit.app
+EXENAME="$(basename "$APP" .app)"     # TDSCarKit
+if [ ! -f "Payload/$APPNAME/$EXENAME" ]; then
+  echo "::error::打包结构不对：Payload/$APPNAME/$EXENAME 不存在"
   find Payload -maxdepth 2 | head -20
   exit 1
 fi
@@ -68,7 +69,11 @@ zip -qry "Out/XiaoXiongMao.ipa" Payload
 echo "$VERSION" > Out/VERSION.txt
 ls -lh Out
 # 打完自己回读一遍，确认 dylib 和可执行文件都在该在的位置
-unzip -l Out/XiaoXiongMao.ipa | grep -E "Payload/$APPNAME/$APPNAME$|Frameworks/" || {
+unzip -l Out/XiaoXiongMao.ipa | grep -E "Payload/$APPNAME/$EXENAME$" || {
   echo "::error::回读 ipa 失败：结构不符"
+  exit 1
+}
+unzip -l Out/XiaoXiongMao.ipa | grep -q "Frameworks/libTDSPanda.dylib" || {
+  echo "::error::回读 ipa 失败：dylib 不在包里"
   exit 1
 }
