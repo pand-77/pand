@@ -1,36 +1,16 @@
-FAILED run=26 ver=8.9
---- xcodebuild error:
-/Users/runner/work/pand/pand/s/App/CarPlayFrameTap.swift:33:14: error: 'kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder' is only available in iOS 17.0 or newer
---- xcodebuild tail:
-final class CarPlayFrameTap {
-            ^
-/Users/runner/work/pand/pand/s/App/CarPlayFrameTap.swift:60:23: warning: value 'session' was defined but never used; consider replacing with boolean test
-            guard let session else {
-                  ~~~~^
-                              != nil
-
-SwiftCompile normal arm64 /Users/runner/work/pand/pand/s/App/CarPlayInfo.swift (in target 'TDSCarKit' from project 'TDSCarKit')
-    cd /Users/runner/work/pand/pand/s
-    
-
-SwiftCompile normal arm64 /Users/runner/work/pand/pand/s/App/CarPlayMediaSession.swift (in target 'TDSCarKit' from project 'TDSCarKit')
-    cd /Users/runner/work/pand/pand/s
-    
-
-SwiftDriverJobDiscovery normal arm64 Compiling BigInt.swift, BigUInt.swift, Bitwise Ops.swift, Codable.swift, Comparable.swift, Data Conversion.swift, Division.swift, Exponentiation.swift, Floating Point Conversion.swift, GCD.swift, Hashable.swift, Integer Conversion.swift, Multiplication.swift, Prime Test.swift, Random.swift, Shifts.swift, Square Root.swift, Strideable.swift, String Conversion.swift, Subtraction.swift, Words and Bits.swift, VideoCodec.swift, GeneratedAssetSymbols.swift (in target 'TDSCarKit' from project 'TDSCarKit')
-
-SwiftCompile normal arm64 Compiling\ TailingProtocol.swift,\ TailingSocket.swift,\ ThinkerRideBLE.swift,\ ThinkerRideConnection.swift,\ ThinkerRideProtocol.swift,\ VideoOutputServer.swift,\ WiFiPresetStore.swift,\ YunmoConnection.swift,\ YunmoProtocol.swift,\ Zeeho62Legacy.swift,\ Zeeho62MediaSize.swift,\ ZeehoOutput.swift,\ ANTBMSCardConfiguration.swift,\ ANTBMSProtocol.swift,\ ANTBMSRideRecords.swift,\ ANTBMSSessionStatistics.swift,\ AccessoryIdentity.swift,\ AccessoryMessages.swift,\ Advertisement.swift,\ AnnexB.swift,\ AudioStream.swift,\ BLEFrame.swift,\ BMSExperience.swift /Users/runner/work/pand/pand/s/App/TailingProtocol.swift /Users/runner/work/pand/pand/s/App/TailingSocket.swift /Users/runner/work/pand/pand/s/App/ThinkerRideBLE.swift /Users/runner/work/pand/pand/s/App/ThinkerRideConnection.swift /Users/runner/work/pand/pand/s/App/ThinkerRideProtocol.swift /Users/runner/work/pand/pand/s/App/VideoOutputServer.swift /Users/runner/work/pand/pand/s/App/WiFiPresetStore.swift /Users/runner/work/pand/pand/s/App/YunmoConnection.swift /Users/runner/work/pand/pand/s/App/YunmoProtocol.swift /Users/runner/work/pand/pand/s/App/Zeeho62Legacy.swift /Users/runner/work/pand/pand/s/App/Zeeho62MediaSize.swift /Users/runner/work/pand/pand/s/App/ZeehoOutput.swift /Users/runner/work/pand/pand/s/Sources/TDSCarKitCore/ANTBMSCardConfiguration.swift /Users/runner/work/pand/pand/s/Sources/TDSCarKitCore/ANTBMSProtocol.swift /Users/runner/work/pand/pand/s/Sources/TDSCarKitCore/ANTBMSRideRecords.swift /Users/runner/work/pand/pand/s/Sources/TDSCarKitCore/ANTBMSSessionStatistics.swift /Users/runner/work/pand/pand/s/Sources/TDSCarKitCore/AccessoryIdentity.swift /Users/runner/work/pand/pand/s/Sources/TDSCarKitCore/AccessoryMessages.swift /Users/runner/work/pand/pand/s/Sources/TDSCarKitCore/Advertisement.swift /Users/runner/work/pand/pand/s/Sources/TDSCarKitCore/AnnexB.swift /Users/runner/work/pand/pand/s/Sources/TDSCarKitCore/AudioStream.swift /Users/runner/work/pand/pand/s/Sources/TDSCarKitCore/BLEFrame.swift /Users/runner/work/pand/pand/s/Sources/TDSCarKitCore/BMSExperience.swift (in target 'TDSCarKit' from project 'TDSCarKit')
-Command SwiftCompile failed with a nonzero exit code
-
-note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'TDSCarKit' from project 'TDSCarKit')
-** BUILD FAILED **
-
-
-The following build commands failed:
-	SwiftCompile normal arm64 Compiling\ ANTBMSClient.swift,\ ANTBMSController.swift,\ AccessoryIdentityStore.swift,\ AirPlayCredentials.swift,\ AppDelegate.swift,\ AppReleaseService.swift,\ AppReleaseViews.swift,\ BLEBootstrap.swift,\ BMSAccessStore.swift,\ BMSCardOrderViewController.swift,\ BMSCardPreviewView.swift,\ BMSLiveSummaryView.swift,\ BMSOverlay.swift,\ BMSVoltageTrendView.swift,\ BackgroundKeepAlive.swift,\ BrowserReceiverPage.swift,\ CarLifeOutput.swift,\ CarLinkRelay.swift,\ CarPlayAudio.swift,\ CarPlayControlBrowser.swift,\ CarPlayControls.swift,\ CarPlayFrameTap.swift,\ CarPlayInfo.swift,\ CarPlayMediaSession.swift /Users/runner/work/pand/pand/s/App/ANTBMSClient.swift /Users/runner/work/pand/pand/s/App/ANTBMSController.swift /Users/runner/work/pand/pand/s/App/AccessoryIdentityStore.swift /Users/runner/work/pand/pand/s/App/AirPlayCredentials.swift /Users/runner/work/pand/pand/s/App/AppDelegate.swift /Users/runner/work/pand/pand/s/App/AppReleaseService.swift /Users/runner/work/pand/pand/s/App/AppReleaseViews.swift /Users/runner/work/pand/pand/s/App/BLEBootstrap.swift /Users/runner/work/pand/pand/s/App/BMSAccessStore.swift /Users/runner/work/pand/pand/s/App/BMSCardOrderViewController.swift /Users/runner/work/pand/pand/s/App/BMSCardPreviewView.swift /Users/runner/work/pand/pand/s/App/BMSLiveSummaryView.swift /Users/runner/work/pand/pand/s/App/BMSOverlay.swift /Users/runner/work/pand/pand/s/App/BMSVoltageTrendView.swift /Users/runner/work/pand/pand/s/App/BackgroundKeepAlive.swift /Users/runner/work/pand/pand/s/App/BrowserReceiverPage.swift /Users/runner/work/pand/pand/s/App/CarLifeOutput.swift /Users/runner/work/pand/pand/s/App/CarLinkRelay.swift /Users/runner/work/pand/pand/s/App/CarPlayAudio.swift /Users/runner/work/pand/pand/s/App/CarPlayControlBrowser.swift /Users/runner/work/pand/pand/s/App/CarPlayControls.swift /Users/runner/work/pand/pand/s/App/CarPlayFrameTap.swift /Users/runner/work/pand/pand/s/App/CarPlayInfo.swift /Users/runner/work/pand/pand/s/App/CarPlayMediaSession.swift (in target 'TDSCarKit' from project 'TDSCarKit')
-	SwiftCompile normal arm64 /Users/runner/work/pand/pand/s/App/CarPlayFrameTap.swift (in target 'TDSCarKit' from project 'TDSCarKit')
-	SwiftCompile normal arm64 Compiling\ TailingProtocol.swift,\ TailingSocket.swift,\ ThinkerRideBLE.swift,\ ThinkerRideConnection.swift,\ ThinkerRideProtocol.swift,\ VideoOutputServer.swift,\ WiFiPresetStore.swift,\ YunmoConnection.swift,\ YunmoProtocol.swift,\ Zeeho62Legacy.swift,\ Zeeho62MediaSize.swift,\ ZeehoOutput.swift,\ ANTBMSCardConfiguration.swift,\ ANTBMSProtocol.swift,\ ANTBMSRideRecords.swift,\ ANTBMSSessionStatistics.swift,\ AccessoryIdentity.swift,\ AccessoryMessages.swift,\ Advertisement.swift,\ AnnexB.swift,\ AudioStream.swift,\ BLEFrame.swift,\ BMSExperience.swift /Users/runner/work/pand/pand/s/App/TailingProtocol.swift /Users/runner/work/pand/pand/s/App/TailingSocket.swift /Users/runner/work/pand/pand/s/App/ThinkerRideBLE.swift /Users/runner/work/pand/pand/s/App/ThinkerRideConnection.swift /Users/runner/work/pand/pand/s/App/ThinkerRideProtocol.swift /Users/runner/work/pand/pand/s/App/VideoOutputServer.swift /Users/runner/work/pand/pand/s/App/WiFiPresetStore.swift /Users/runner/work/pand/pand/s/App/YunmoConnection.swift /Users/runner/work/pand/pand/s/App/YunmoProtocol.swift /Users/runner/work/pand/pand/s/App/Zeeho62Legacy.swift /Users/runner/work/pand/pand/s/App/Zeeho62MediaSize.swift /Users/runner/work/pand/pand/s/App/ZeehoOutput.swift /Users/runner/work/pand/pand/s/Sources/TDSCarKitCore/ANTBMSCardConfiguration.swift /Users/runner/work/pand/pand/s/Sources/TDSCarKitCore/ANTBMSProtocol.swift /Users/runner/work/pand/pand/s/Sources/TDSCarKitCore/ANTBMSRideRecords.swift /Users/runner/work/pand/pand/s/Sources/TDSCarKitCore/ANTBMSSessionStatistics.swift /Users/runner/work/pand/pand/s/Sources/TDSCarKitCore/AccessoryIdentity.swift /Users/runner/work/pand/pand/s/Sources/TDSCarKitCore/AccessoryMessages.swift /Users/runner/work/pand/pand/s/Sources/TDSCarKitCore/Advertisement.swift /Users/runner/work/pand/pand/s/Sources/TDSCarKitCore/AnnexB.swift /Users/runner/work/pand/pand/s/Sources/TDSCarKitCore/AudioStream.swift /Users/runner/work/pand/pand/s/Sources/TDSCarKitCore/BLEFrame.swift /Users/runner/work/pand/pand/s/Sources/TDSCarKitCore/BMSExperience.swift (in target 'TDSCarKit' from project 'TDSCarKit')
-	Building project TDSCarKit with scheme TDSCarKit and configuration Release
-(4 failures)
---- generate_project tail:
-/Users/runner/work/pand/pand/s/TDSCarKit.xcodeproj
+TAG=v8.10-r27
+PWD=/Users/runner/work/pand/pand
+total 7448
+-rw-r--r--  1 runner  staff  3812830 Dec  1 10:16 XiaoXiongMao.ipa
+--- gh
+gh version 2.98.0 (2026-08-20)
+https://github.com/cli/cli/releases/tag/v2.98.0
+--- create
+https://github.com/pand-77/pand/releases/tag/v8.10-r27
+rc=0
+--- list
+小熊猫 8.10 · r27	Latest	v8.10-r27	2026-12-01T10:16:45Z
+小熊猫 8.2 · r25		v8.2-r25	2026-12-01T09:37:55Z
+小熊猫 8.0 · r24		v8.0-r24	2026-12-01T06:59:22Z
+小熊猫 7.5 · r23		v7.5-r23	2026-12-01T05:01:10Z
+小熊猫 7.4 · r22		v7.4-r22	2026-12-01T04:42:18Z
