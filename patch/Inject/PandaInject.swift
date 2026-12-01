@@ -7,11 +7,13 @@ import UIKit
 
 /// 注入版入口：装进 1.0.5「能用版」里，借它已经跑通的 CarPlay 接收链路拿画面，
 /// 再把画面按熊猫车机的亿连协议推出去。
+///
+/// 为什么必须有个屏上状态条：注入出去以后，成不成只有日志能说明，
+/// 而导日志要来回折腾。屏幕上一个小条，看一眼就知道库有没有加载、有没有抓到帧、车机连没连。
 
 // MARK: - 日志
 
 enum TDSInjectLog {
-    /// 自己的日志文件（Filza 之类能看的备份）
     static let path: String = {
         let dir = NSSearchPathForDirectoriesInDomains(.documentDirectory, .userDomainMask, true).first
             ?? NSTemporaryDirectory()
@@ -25,21 +27,42 @@ enum TDSInjectLog {
         return formatter
     }()
 
-    /// 宿主自己的日志文件。App 里那个「导出日志」按钮只会导出 carwithin-*.log，
-    /// 所以把我们的话也追加进去，用户按原来的习惯导出就能看到亿连在干什么。
+    /// 宿主自己的日志。App 里那个「导出日志」只导出 carwithin-*.log，
+    /// 把我们的话追加进去，用户按原来的习惯导出就能看到亿连在干什么。
+    /// 它不一定在 Documents，所以整个沙盒捞一遍，取最新改动的那一个。
     private static var mirror: URL?
     private static var lastLookup = Date.distantPast
+    private static var mirrorMisses = 0
 
     private static func mirrorTarget() -> URL? {
         if let current = mirror, FileManager.default.fileExists(atPath: current.path) { return current }
         let now = Date()
-        guard now.timeIntervalSince(lastLookup) > 5 else { return mirror }
+        guard now.timeIntervalSince(lastLookup) > 3 else { return mirror }
         lastLookup = now
-        let dir = (path as NSString).deletingLastPathComponent
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []
-        let logs = names.filter { $0.hasPrefix("carwithin-") && $0.hasSuffix(".log") }.sorted()
-        mirror = logs.last.map { URL(fileURLWithPath: dir).appendingPathComponent($0) }
-        return mirror
+        let root = NSHomeDirectory()
+        var best: URL?
+        var bestDate = Date.distantPast
+        if let walker = FileManager.default.enumerator(atPath: root) {
+            var visited = 0
+            for case let relative as String in walker {
+                visited += 1
+                if visited > 4000 { break }
+                let name = (relative as NSString).lastPathComponent
+                guard name.hasPrefix("carwithin-"), name.hasSuffix(".log") else { continue }
+                let url = URL(fileURLWithPath: root).appendingPathComponent(relative)
+                let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey])
+                    .contentModificationDate) ?? .distantPast
+                if date > bestDate { bestDate = date; best = url }
+            }
+        }
+        mirror = best
+        if best == nil {
+            mirrorMisses += 1
+            if mirrorMisses == 3 {
+                NSLog("[注入] 沙盒里没找到 carwithin-*.log，只写自己的文件")
+            }
+        }
+        return best
     }
 
     static func write(_ message: String) {
@@ -49,9 +72,7 @@ enum TDSInjectLog {
             let own = "[" + now + "] " + message + "\n"
             let url = URL(fileURLWithPath: path)
             if let handle = try? FileHandle(forWritingTo: url) {
-                handle.seekToEndOfFile()
-                handle.write(Data(own.utf8))
-                try? handle.close()
+                handle.seekToEndOfFile(); handle.write(Data(own.utf8)); try? handle.close()
             } else {
                 try? own.write(to: url, atomically: true, encoding: .utf8)
             }
@@ -66,6 +87,62 @@ enum TDSInjectLog {
 
 func TDSLog(_ message: String) { TDSInjectLog.write(message) }
 
+// MARK: - 屏上状态条
+
+final class TDSBadge {
+    static let shared = TDSBadge()
+
+    private var window: UIWindow?
+    private var label: UILabel?
+    private var tries = 0
+
+    var samples = 0
+    var fed = 0
+    var connected = false
+
+    func show() {
+        guard window == nil else { return }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        guard let scene else {
+            tries += 1
+            if tries < 20 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.show() }
+            } else {
+                TDSLog("✗ 拿不到窗口场景，状态条没挂上（不影响推流）")
+            }
+            return
+        }
+        let window = UIWindow(windowScene: scene)
+        window.windowLevel = .alert + 1
+        window.backgroundColor = .clear
+        window.isUserInteractionEnabled = false
+        let host = UIViewController()
+        host.view.backgroundColor = .clear
+        let label = UILabel(frame: CGRect(x: 10, y: 46, width: 250, height: 20))
+        label.font = UIFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        label.textColor = .white
+        label.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+        label.textAlignment = .center
+        label.layer.cornerRadius = 6
+        label.clipsToBounds = true
+        label.autoresizingMask = [.flexibleWidth]
+        host.view.addSubview(label)
+        window.rootViewController = host
+        window.isHidden = false
+        self.window = window
+        self.label = label
+        refresh()
+        Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.refresh() }
+        TDSLog("✓ 状态条已挂上（屏幕左上角）")
+    }
+
+    func refresh() {
+        let car = connected ? "已连" : "未连"
+        label?.text = "亿连 v9.2 · 样本 \(samples) 帧 \(fed) · 车机 \(car)"
+    }
+}
+
 // MARK: - 画面抓取
 
 /// CarPlay 的画面在宿主里最终都会进 `AVSampleBufferDisplayLayer`。
@@ -77,7 +154,6 @@ final class TDSFrameTap {
     private let queue = DispatchQueue(label: "tds.inject.tap")
     private var decoder: CarPlayFrameTap?
     private var sink: ((CVPixelBuffer) -> Void)?
-    private(set) var sampleCount = 0
     private var fed = 0
     private var lastLog = Date.distantPast
 
@@ -96,17 +172,18 @@ final class TDSFrameTap {
 
     private func deliver(_ buffer: CVPixelBuffer) {
         fed += 1
+        TDSBadge.shared.fed = fed
         sink?(buffer)
         let now = Date()
         if now.timeIntervalSince(lastLog) > 10 {
             lastLog = now
-            TDSLog("已转交 \(fed) 帧（收到样本 \(sampleCount) 个）")
+            TDSLog("已转交 \(fed) 帧（收到样本 \(TDSBadge.shared.samples) 个）")
         }
     }
 
     func handle(_ sample: CMSampleBuffer) {
-        sampleCount += 1
-        let seen = sampleCount
+        TDSBadge.shared.samples += 1
+        let seen = TDSBadge.shared.samples
         if seen == 1 { TDSLog("拿到第一个 CarPlay 视频样本") }
         guard CMSampleBufferDataIsReady(sample), CMSampleBufferGetNumSamples(sample) > 0 else { return }
         // 有些路径给的是已解码的像素帧，直接用；否则自己解一遍。
@@ -153,7 +230,12 @@ enum TDSInject {
         guard !started else { return }
         started = true
         let target = UserDefaults.standard.string(forKey: "panda.target") ?? ""
-        let session = PandaSession { message in TDSLog("亿连：" + message) }
+        let session = PandaSession { message in
+            if message.contains("已连接 · ") || message.contains("CLIENT_INFO") {
+                TDSBadge.shared.connected = true
+            }
+            TDSLog("亿连：" + message)
+        }
         self.session = session
         PandaSession.useScreenCapture = true
         PandaSession.useCarPlayTap = true
@@ -166,9 +248,8 @@ enum TDSInject {
             session?.feedCarPlayFrame(buffer)
         }
         TDSLog("★ 亿连已启动 · CarPlay 画面 → 10710/10711 → 车机 \(target.isEmpty ? "（10930 探测）" : target)")
-        TDSLog("日志文件：" + TDSInjectLog.path)
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) {
-            let seen = TDSFrameTap.shared.sampleCount
+            let seen = TDSBadge.shared.samples
             if seen == 0 {
                 TDSLog("⚠ 20 秒没拿到任何 CarPlay 视频样本：宿主可能没用 AVSampleBufferDisplayLayer 显示，需要换抓帧点")
             } else {
@@ -183,6 +264,7 @@ public func tdspandaInit() {
     DispatchQueue.main.async {
         TDSLog("注入版 v9.2 已加载")
         TDSInject.installHook()
+        TDSBadge.shared.show()
         // 让宿主先把界面和 CarPlay 接收器准备好，再挂亿连，避免抢端口
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
             TDSInject.start()
