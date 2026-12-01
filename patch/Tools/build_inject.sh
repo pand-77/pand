@@ -14,6 +14,32 @@ echo "版本：$VERSION"
 rm -rf Out work Payload
 mkdir -p Out work
 
+# 0) 构建期源码小修：失败就中止，免得悄悄编出旧行为
+python3 - <<'FIX'
+import sys
+
+def patch(path, old, new, label):
+    text = open(path, encoding='utf-8').read()
+    if new in text and old not in text:
+        print("  ✓ %s（已是新版）" % label)
+        return
+    if old not in text:
+        sys.exit("  ✗ %s 找不到目标行：%s" % (label, old))
+    open(path, 'w', encoding='utf-8').write(text.replace(old, new))
+    print("  ✓ %s" % label)
+
+# 预热源的复用 key 里带了码率：预热时拿不到协商值用 4_000_000，起流时用协商的
+# 4_194_304，两者不等 → 起流时把已经跑起来的预热源拆掉重建，
+# 车机在 0x0070 之后等这 8 秒等不到帧就把 10922/10711/10710 全 reset。
+patch('App/PandaSession.swift',
+      r'let key = "\(width)x\(height)x\(bitrate)"',
+      r'let key = "\(width)x\(height)"',
+      '预热源 key 去掉码率')
+
+patch('Inject/PandaInject.swift', '注入版 v9.5 已加载', '注入版 v9.7 已加载', '注入版版本号')
+patch('Inject/PandaInject.swift', '亿连 v9.5 ·', '亿连 v9.7 ·', '状态条版本号')
+FIX
+
 # 1) 唯一的 ObjC 文件：dylib 的构造函数，负责回调 Swift 入口
 xcrun --sdk iphoneos clang -c Inject/ctor.m \
   -target arm64-apple-ios16.0 -isysroot "$SDK" -fobjc-arc -o work/ctor.o
@@ -53,9 +79,9 @@ codesign -f -s - "$APP/Frameworks/libTDSPanda.dylib"
 codesign -f -s - --deep "$APP" || codesign -f -s - "$APP"
 
 # 5) 打包
-# 坑一：Payload 目录必须先建好再 cp。不建的话 `cp -R app Payload/` 会把 app 的内容
-# 直接铺成 Payload/ 自己，打出来的 ipa 里没有 Payload/xxx.app 这一层，装不上去。
-# 坑二：校验路径里的目录名带 .app、可执行文件名不带，两个名字不能混用。
+# 坑：Payload 目录必须先建好再 cp。不建的话 `cp -R app Payload/` 会把 app 的内容
+# 直接铺成 Payload/ 自己（macOS 的 cp 会在目标不存在时把源当成目标本身），
+# 打出来的 ipa 里就没有 Payload/xxx.app 这一层，装上去必然失败。
 rm -rf Payload && mkdir -p Payload
 cp -R "$APP" Payload/
 APPNAME="$(basename "$APP")"          # TDSCarKit.app
