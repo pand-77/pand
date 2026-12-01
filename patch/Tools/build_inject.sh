@@ -28,6 +28,19 @@ def patch(path, old, new, label):
     open(path, 'w', encoding='utf-8').write(text.replace(old, new))
     print("  ✓ %s" % label)
 
+def patch_any(path, olds, new, label):
+    """同一处历史上换过几次默认值：任一旧值命中都算，全部都没有才中止。"""
+    text = open(path, encoding='utf-8').read()
+    if new in text:
+        print("  ✓ %s（已是新版）" % label)
+        return
+    for old in olds:
+        if old in text:
+            open(path, 'w', encoding='utf-8').write(text.replace(old, new))
+            print("  ✓ %s" % label)
+            return
+    sys.exit("  ✗ %s 找不到任何旧值：%s" % (label, " / ".join(olds)))
+
 # 预热源的复用 key 里带了码率：预热时拿不到协商值用 4_000_000，起流时用协商的
 # 4_194_304，两者不等 → 起流时把已经跑起来的预热源拆掉重建，
 # 车机在 0x0070 之后等这 8 秒等不到帧就把 10922/10711/10710 全 reset。
@@ -36,14 +49,76 @@ patch('App/PandaSession.swift',
       r'let key = "\(width)x\(height)"',
       '预热源 key 去掉码率')
 
-# 车机在 10710 上自己就用 RV 8 字节头说话（首包 72 00 00 00 00 00 00 00），
-# 我们却按「4 字节长度 + annex-B」推，它把前 2 字节当命令解析，收到 1~2 帧就 reset。
-# 所以默认改成风格 8：8 字节头 [0x0073][长度 LE16][0,0,0,0] + annex-B，
-# 正好是它对 0x0072 的 RLY 应答。
-patch('App/PandaSession.swift', 'static var liveStyle: Int = 1', 'static var liveStyle: Int = 8', '默认封装改 0x0073 RV 头')
+# 1.5（pandplay.ipa）逆出来的事实：视频口的帧就是「4 字节小端长度 + annex-B」整帧
+# —— 0x100005700 产帧、0x100005d28 发送，头部 4 字节由 __const 0x3EB040 的
+# {0,-8,-16,-24} 移位打包；全二进制里 0x73 从未作为立即数出现，也没有 4096 分片。
+patch_any('App/PandaSession.swift',
+          ['static var liveStyle: Int = 8', 'static var liveStyle: Int = 9'],
+          'static var liveStyle: Int = 1',
+          '默认封装改回风格 1（4 字节小端长度 + annex-B 整帧）')
 
-patch('Inject/PandaInject.swift', '注入版 v9.5 已加载', '注入版 v9.8 已加载', '注入版版本号')
-patch('Inject/PandaInject.swift', '亿连 v9.5 ·', '亿连 v9.8 ·', '状态条版本号')
+patch_any('Inject/PandaInject.swift', ['注入版 v9.5 已加载', '注入版 v9.8 已加载', '注入版 v9.9 已加载'], '注入版 v9.10 已加载', '注入版版本号')
+patch_any('Inject/PandaInject.swift', ['亿连 v9.5 ·', '亿连 v9.8 ·', '亿连 v9.9 ·'], '亿连 v9.10 ·', '状态条版本号')
+
+# 仓库里的注入入口还是 v9.5 那份：autoCycle = true（会每轮换封装）且没有 liveStyle。
+# 真机已经确认「风格 1 + 不轮换」才是对的，这里一次性改死，别让两处默认值互相打架。
+INJ = open('Inject/PandaInject.swift', encoding='utf-8').read()
+if 'enableMediaControlStart' in INJ:
+    print("  ✓ 注入开关（已是新版）")
+else:
+    OLD_INJ = "        PandaSession.autoCycle = true\n"
+    NEW_INJ = ("        PandaSession.autoCycle = false\n"
+               "        PandaSession.liveStyle = 1\n"
+               "        PandaSession.enableMediaControlStart = true\n")
+    if OLD_INJ not in INJ:
+        sys.exit("  ✗ 注入入口找不到 autoCycle = true")
+    open('Inject/PandaInject.swift', 'w', encoding='utf-8').write(INJ.replace(OLD_INJ, NEW_INJ, 1))
+    print("  ✓ 注入入口：不轮换 · 风格 1 · 补发 0x20590")
+
+# r45：1.5 在协商阶段会主动发 ECP 0x00020590 + {"control":1}（0x1000055f4 构造、
+# 0x1000061c8 发送，紧跟 media_negotiation 埋点）。我们从来没发过这条，
+# 而真机日志里 10922 恰恰是第一帧发出瞬间被车机 reset 的那个口 → 起流前补上。
+MC_ANCHOR = "    // MARK: - 监听\n"
+MC_METHOD = r'''    // ── r45：1.5 的 ECP 0x00020590 + {"control":1} ──
+    // 反汇编依据：0x1000055f4 构造、0x1000061c8 发送（16 字节 ECP 头，cmd/len/xor 全小端）。
+    static var enableMediaControlStart = true
+    private var mediaControlStartSentOn: ObjectIdentifier?
+
+    func sendMediaControlStartPacket() {
+        queue.async { [weak self] in
+            guard let self, Self.enableMediaControlStart else { return }
+            guard let connection = self.signalConnection else {
+                self.log("⚠ 想发 0x20590 但 10922 没连着")
+                return
+            }
+            let id = ObjectIdentifier(connection)
+            guard self.mediaControlStartSentOn != id else { return }
+            let payload = Data("{\"control\":1}".utf8)
+            let frame = PandaProtocol.encode(UInt32(0x00020590), payload)
+            self.mediaControlStartSentOn = id
+            self.log("→ 10922 投屏控制开始 0x20590 · \(payload.count) 字节")
+            self.log("   " + frame.map { String(format: "%02X", $0) }.joined(separator: " "))
+            self.send(frame, on: connection)
+        }
+    }
+
+'''
+OLD_START = 'log("★ 车机说数据开始（0x0070）· 已回 0x0071 · 立即推流")'
+NEW_START = ('log("★ 车机说数据开始（0x0070）· 已回 0x0071 · 先补 0x20590 再推流")\n'
+             '            sendMediaControlStartPacket()')
+
+text = open('App/PandaSession.swift', encoding='utf-8').read()
+if 'sendMediaControlStartPacket' in text:
+    print("  ✓ 投屏控制开始 0x20590（已是新版）")
+else:
+    if MC_ANCHOR not in text:
+        sys.exit("  ✗ 找不到 MARK: - 监听 锚点")
+    if OLD_START not in text:
+        sys.exit("  ✗ 找不到 0x0070 日志锚点")
+    text = text.replace(MC_ANCHOR, MC_METHOD + MC_ANCHOR, 1)
+    text = text.replace(OLD_START, NEW_START, 1)
+    open('App/PandaSession.swift', 'w', encoding='utf-8').write(text)
+    print("  ✓ 注入 0x20590 发送逻辑")
 FIX
 
 # 1) 唯一的 ObjC 文件：dylib 的构造函数，负责回调 Swift 入口
