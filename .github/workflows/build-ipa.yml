@@ -38,9 +38,32 @@ jobs:
           echo "选中：$BEST（版本 $BESTV）"
           echo "SOURCE_VER=$BESTV" >> "$GITHUB_ENV"
           rm -rf s && mkdir -p s && unzip -q -o "$BEST" -d s
-          echo "PandaSession.swift $(wc -c < s/App/PandaSession.swift) 字节"
+          # 两种包：带 Inject/base 的是「注入版」（亿连挂进 1.0.5），不带的是老的自建 App。
+          if ls s/Inject/base/*.ipa >/dev/null 2>&1; then
+            echo "包型：注入版（基于 1.0.5 基底）"
+            echo "INJECT=1" >> "$GITHUB_ENV"
+            echo "基底：$(ls -lh s/Inject/base/*.ipa | awk '{print $5, $9}')"
+          else
+            echo "包型：自建 App"
+            echo "INJECT=0" >> "$GITHUB_ENV"
+            echo "PandaSession.swift $(wc -c < s/App/PandaSession.swift) 字节"
+          fi
 
-      - name: 编译
+      - name: 编译（注入版）
+        if: env.INJECT == '1'
+        run: |
+          set -o pipefail
+          cd s
+          bash Tools/build_inject.sh 2>&1 | tee b.log
+          rc=$?
+          if [ "$rc" -ne 0 ]; then
+            grep -aE "error:" b.log | head -12 | while IFS= read -r l; do echo "::error::$l"; done
+            exit "$rc"
+          fi
+          ls -lh Out
+
+      - name: 编译（自建 App）
+        if: env.INJECT != '1'
         run: |
           set -o pipefail
           cd s
@@ -103,12 +126,12 @@ jobs:
         continue-on-error: true
         run: |
           {
-            echo "FAILED run=${{ github.run_number }} ver=${{ env.SOURCE_VER }}"
-            echo "--- xcodebuild error:"
+            echo "FAILED run=${{ github.run_number }} ver=${{ env.SOURCE_VER }} inject=${{ env.INJECT }}"
+            echo "--- 编译错误:"
             grep -aE "error:" s/b.log 2>/dev/null | head -40
-            echo "--- xcodebuild tail:"
-            tail -30 s/b.log 2>/dev/null
-            echo "--- generate_project tail:"
+            echo "--- 编译尾部:"
+            tail -40 s/b.log 2>/dev/null
+            echo "--- generate_project 尾部:"
             tail -15 s/g.log 2>/dev/null
           } > rel.log
           tail -60 rel.log
