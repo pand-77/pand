@@ -1,17 +1,17 @@
-TAG=v9.1-r35
+TAG=v9.1-r36
 PWD=/Users/runner/work/pand/pand
-total 8464
--rw-r--r--  1 runner  staff        4 Dec  1 14:21 VERSION.txt
--rw-r--r--  1 runner  staff  4329038 Dec  1 14:21 XiaoXiongMao.ipa
+total 8472
+-rw-r--r--  1 runner  staff        4 Dec  1 14:34 VERSION.txt
+-rw-r--r--  1 runner  staff  4330902 Dec  1 14:34 XiaoXiongMao.ipa
 --- gh
 gh version 2.98.0 (2026-08-20)
 https://github.com/cli/cli/releases/tag/v2.98.0
 --- create
-https://github.com/pand-77/pand/releases/tag/v9.1-r35
+https://github.com/pand-77/pand/releases/tag/v9.1-r36
 rc=0
 --- list
-小熊猫 9.1 · r35	Latest	v9.1-r35	2026-12-01T14:22:07Z
+小熊猫 9.1 · r36	Latest	v9.1-r36	2026-12-01T14:34:06Z
+小熊猫 9.1 · r35		v9.1-r35	2026-12-01T14:22:07Z
 小熊猫 9.1 · r34		v9.1-r34	2026-12-01T14:08:22Z
 小熊猫 9.1 · r33		v9.1-r33	2026-12-01T14:01:50Z
 小熊猫 9.1 · r31		v9.1-r31	2026-12-01T13:55:51Z
-小熊猫 8.15 · r29		v8.15-r29	2026-12-01T12:08:32Z
