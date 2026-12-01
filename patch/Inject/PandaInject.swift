@@ -260,7 +260,7 @@ final class TDSBadge {
         let car = connected ? "已连" : "未连"
         var detail = TDSInjectLog.latest
         if detail.count > 26 { detail = String(detail.suffix(26)) }
-        label?.text = "亿连 v9.4 · 样本 \(samples) 帧 \(fed) · 车机 \(car)\n" + detail
+        label?.text = "亿连 v9.5 · 样本 \(samples) 帧 \(fed) · 车机 \(car)\n" + detail
     }
 }
 
@@ -360,6 +360,13 @@ enum TDSInject {
         self.session = session
         PandaSession.useScreenCapture = true
         PandaSession.useCarPlayTap = true
+        // 车机在 10710 上是「发一个 0x0072 要一帧」的拉模式。
+        // 之前连续灌帧，车机收下 3 帧就把 10710/10711/10922 全挂了；
+        // 改成严格一问一答：它要一帧我们给一帧。
+        PandaSession.continuousPush = false
+        PandaSession.livePull = true
+        // 万一它还是挂断重连，每条新数据口自动换一种封装，一次装机能试完候选
+        PandaSession.autoCycle = true
         session.prewarmScreen()
         var options = PandaSession.Options()
         options.target = target
@@ -383,7 +390,7 @@ enum TDSInject {
 @_cdecl("tdspanda_init")
 public func tdspandaInit() {
     DispatchQueue.main.async {
-        TDSLog("注入版 v9.4 已加载")
+        TDSLog("注入版 v9.5 已加载")
         TDSInject.installHook()
         TDSBadge.shared.show()
         TDSLogServer.shared.start()
