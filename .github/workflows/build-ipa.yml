@@ -55,6 +55,11 @@ jobs:
             echo "PandaSession.swift $(wc -c < s/App/PandaSession.swift) 字节"
           fi
 
+      - name: 参数重调（r51）
+        if: env.INJECT != '1'
+        run: |
+          cd s && python3 Tools/retune_r51.py
+
       - name: 编译（注入版）
         if: env.INJECT == '1'
         run: |
@@ -137,8 +142,8 @@ jobs:
             grep -aE "error:" s/b.log 2>/dev/null | head -40
             echo "--- 编译尾部:"
             tail -40 s/b.log 2>/dev/null
-            echo "--- generate_project 尾部:"
-            tail -15 s/g.log 2>/dev/null
+            echo "--- 参数重调/生成日志:"
+            tail -20 s/g.log 2>/dev/null
           } > rel.log
           tail -60 rel.log
           git config user.name "build-bot"
