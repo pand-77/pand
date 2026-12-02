@@ -5,6 +5,9 @@ on:
       - '.github/workflows/build-carwithin-yilian.yml'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-15
@@ -34,7 +37,7 @@ jobs:
             -configuration Release -sdk iphoneos \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
             PRODUCT_BUNDLE_IDENTIFIER=com.hanlinzhou.SameDeviceCarPlayPoC \
-            -derivedDataPath build/source 2>&1 | tail -120
+            -derivedDataPath build/source 2>&1 | tail -150
 
       - name: Package ipa
         run: |
@@ -52,3 +55,14 @@ jobs:
           name: CarWithin-Yilian
           path: CarWithin-1.0.6-source/CarWithin-Yilian.ipa
           if-no-files-found: error
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: cw-yilian-${{ github.run_number }}
+          name: CarWithin+Yilian r${{ github.run_number }}
+          files: CarWithin-1.0.6-source/CarWithin-Yilian.ipa
+          prerelease: true
+          body: 亿连 10710/10711/10922 输出接在 CarWithin 1.0.6 开源壳上
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
