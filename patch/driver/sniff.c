@@ -1,13 +1,16 @@
-// libYLsniff.dylib —— 驾驶伴侣 13.4.0 抓包器（纯 C）
-// 关键修正：不用 dlsym(RTLD_NEXT) 取原函数（iOS 16 dyld4 会返回 interpose 后的自己，
-// 导致 my_read 自递归栈溢出 SIGBUS）。改为直接解析 libsystem_kernel 的 Mach-O 符号表拿真地址。
-// 另加自指保险：万一解析失败，检测到自指就直接返回 -1，宁可读失败也不让进程崩。
+// libYLsniff.dylib v4 —— 驾驶伴侣抓包器
+// 前两版失败的教训：
+//   v2: dlsym(RTLD_NEXT,"read") 在 iOS16 dyld4 上返回 interpose 后的自己 -> 自递归栈溢出
+//   v3: 手动解析 shared cache 的 LC_SYMTAB，symoff 是相对缓存起点的，base+symoff 越界 -> SIGSEGV
+// v4: 彻底不解析符号、不调 dlsym。原函数直接用 svc #0x80 发系统调用实现（read=3, write=4）。
+//     constructor 里只做 mkdir/open/write 三件事，没有任何指针运算。
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <errno.h>
 #include <pthread.h>
 #include <time.h>
 #include <stdint.h>
@@ -16,18 +19,18 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 
-#include <mach-o/dyld.h>
-#include <mach-o/loader.h>
-#include <mach-o/nlist.h>
-
-static ssize_t (*p_read)(int, void *, size_t) = NULL;
-static ssize_t (*p_write)(int, const void *, size_t) = NULL;
+#if defined(__arm64__) || defined(__aarch64__)
+#define YL_HAVE_SVC 1
+#else
+#define YL_HAVE_SVC 0
+#endif
 
 static __thread int t_in = 0;
 static int g_out = -1;
 static unsigned long long g_bytes = 0, g_lines = 0, g_vid = 0, g_watch = 0;
 static int g_dir_ok = 0;
 static int g_beat_started = 0;
+static int g_svc_ok = 0;
 
 #define FDMAX 1024
 static signed char g_state[FDMAX];
@@ -45,55 +48,47 @@ static int want(int p) {
     }
 }
 
-// ---------- Mach-O 符号解析 ----------
-static void *sym_from_image(const char *needle, const char *name) {
-    uint32_t n = _dyld_image_count();
-    for (uint32_t i = 0; i < n; i++) {
-        const char *img = _dyld_get_image_name(i);
-        if (!img || !strstr(img, needle)) continue;
-        const struct mach_header_64 *mh = (const struct mach_header_64 *)_dyld_get_image_header(i);
-        if (!mh || mh->magic != MH_MAGIC_64) continue;
-        intptr_t slide = _dyld_get_image_vmaddr_slide(i);
-        const uint8_t *base = (const uint8_t *)mh;
-        const struct load_command *lc = (const struct load_command *)(base + sizeof(struct mach_header_64));
-        for (uint32_t c = 0; c < mh->ncmds; c++) {
-            if (lc->cmd == LC_SYMTAB) {
-                const struct symtab_command *st = (const struct symtab_command *)lc;
-                if (st->nsyms && st->symoff && st->stroff) {
-                    const struct nlist_64 *nl = (const struct nlist_64 *)(base + st->symoff);
-                    const char *str = (const char *)(base + st->stroff);
-                    for (uint32_t k = 0; k < st->nsyms; k++) {
-                        uint32_t ni = nl[k].n_un.n_strx;
-                        if (!ni) continue;
-                        const char *s = str + ni;
-                        if (s[0] == '_' && strcmp(s + 1, name) == 0 && nl[k].n_value)
-                            return (void *)(uintptr_t)(nl[k].n_value + slide);
-                    }
-                }
-            }
-            lc = (const struct load_command *)((const uint8_t *)lc + lc->cmdsize);
-        }
+// ---------- 裸系统调用 ----------
+#if YL_HAVE_SVC
+static inline long yl_svc3(long nr, long a, long b, long c) {
+    register long x0 __asm__("x0") = a;
+    register long x1 __asm__("x1") = b;
+    register long x2 __asm__("x2") = c;
+    register long x16 __asm__("x16") = nr;
+    long failed;
+    __asm__ volatile(
+        "svc #0x80\n\t"
+        "cset %w0, cs"
+        : "=r"(failed), "+r"(x0)
+        : "r"(x1), "r"(x2), "r"(x16)
+        : "memory", "cc");
+    if (failed) {
+        errno = (int)x0;
+        return -1;
     }
-    return NULL;
+    return x0;
+}
+#endif
+
+static ssize_t raw_read(int fd, void *buf, size_t n) {
+#if YL_HAVE_SVC
+    return (ssize_t)yl_svc3(3, fd, (long)buf, (long)n);
+#else
+    (void)fd; (void)buf; (void)n;
+    return -1;
+#endif
 }
 
-static void *resolve(const char *name) {
-    static const char *libs[] = {
-        "libsystem_kernel", "libsystem_c", "libSystem", "libsystem_pthread", NULL
-    };
-    for (int i = 0; libs[i]; i++) {
-        void *p = sym_from_image(libs[i], name);
-        if (p) return p;
-    }
-    return NULL;
+static ssize_t raw_write(int fd, const void *buf, size_t n) {
+#if YL_HAVE_SVC
+    return (ssize_t)yl_svc3(4, fd, (long)buf, (long)n);
+#else
+    (void)fd; (void)buf; (void)n;
+    return -1;
+#endif
 }
 
 // ---------- 落盘 ----------
-static ssize_t raw_write(int fd, const void *b, size_t n) {
-    if (!p_write) return -1;
-    return p_write(fd, b, n);
-}
-
 static int try_dir(const char *d, int idx) {
     mkdir(d, 0755);
     char p[512];
@@ -213,19 +208,17 @@ static void start_beat(void) {
     if (pthread_create(&t, NULL, beat, NULL) == 0) pthread_detach(t);
 }
 
-// ---------- 被拦截的入口 ----------
+// ---------- 拦截入口 ----------
 static ssize_t my_read(int fd, void *buf, size_t n) {
-    if (!p_read || (void *)p_read == (void *)my_read) return -1;
-    ssize_t r = p_read(fd, buf, n);
+    ssize_t r = raw_read(fd, buf, n);
     if (r > 0) { record(fd, 0, buf, (size_t)r); start_beat(); }
     return r;
 }
 
 static ssize_t my_write(int fd, const void *buf, size_t n) {
-    if (!p_write || (void *)p_write == (void *)my_write) return -1;
     record(fd, 1, buf, n);
     start_beat();
-    return p_write(fd, buf, n);
+    return raw_write(fd, buf, n);
 }
 
 #define YL_INTERPOSE(repl, orig)                                              \
@@ -241,17 +234,13 @@ YL_INTERPOSE(my_write, write)
 
 __attribute__((constructor))
 static void yl_init(void) {
-    p_read = (ssize_t (*)(int, void *, size_t))resolve("read");
-    p_write = (ssize_t (*)(int, const void *, size_t))resolve("write");
-
+    g_svc_ok = YL_HAVE_SVC;
     ensure_out();
-
     if (g_out >= 0) {
-        char b[320];
+        char b[256];
         int k = snprintf(b, sizeof(b),
-                         "===== libYLsniff 启动 pid=%d dir=%d read=%p write=%p selfr=%d selfw=%d =====\n",
-                         (int)getpid(), g_dir_ok, (void *)p_read, (void *)p_write,
-                         (void *)p_read == (void *)my_read, (void *)p_write == (void *)my_write);
+                         "===== libYLsniff v4 启动 pid=%d dir=%d mode=%s =====\n",
+                         (int)getpid(), g_dir_ok, g_svc_ok ? "svc" : "no-svc");
         if (k > 0) emit(b, (size_t)k);
     }
 }
