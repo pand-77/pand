@@ -139,6 +139,10 @@ FIX
 #   GOP 1.8s / 33fps / 无帧回 4 字节零包。任一处对不上就让它 exit 1。
 python3 Tools/retune_r51.py
 
+# r52：三道闸都是静默 return（10710 没开口 / 没关键帧 / 额度为 0），外观完全一样，
+# 全推给状态条第二行，截一张图就知道卡在哪，不用导日志
+python3 Tools/tune_r52.py
+
 # 1) 唯一的 ObjC 文件：dylib 的构造函数，负责回调 Swift 入口
 xcrun --sdk iphoneos clang -c Inject/ctor.m \
   -target arm64-apple-ios16.0 -isysroot "$SDK" -fobjc-arc -o work/ctor.o
