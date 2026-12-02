@@ -4,6 +4,7 @@ on:
   push:
     paths-ignore:
       - 'rel.log'
+      - 'diag.log'
   workflow_dispatch:
 
 permissions:
@@ -27,13 +28,14 @@ jobs:
             URL=$(tr -d '\r\n ' < patch/SOURCE_URL)
             echo "远程源码：$URL"
             curl -L --retry 3 --retry-delay 2 -o /tmp/src.tgz "$URL"
+            ls -lh /tmp/src.tgz
             rm -rf s && mkdir -p s
             tar xzf /tmp/src.tgz -C s --strip-components=1
             echo "SOURCE_VER=10.0" >> "$GITHUB_ENV"
             echo "INJECT=0" >> "$GITHUB_ENV"
             echo "REMOTE=1" >> "$GITHUB_ENV"
             echo "包型：CarWithin 1.0.6 + 亿连输出（远程源码）"
-            find s/App -name '*.swift' | wc -l
+            echo "swift 文件数：$(find s/App -name '*.swift' | wc -l)"
           else
             BEST=""; BESTV=""
             for f in $(find . -name '*.zip' -size +1M 2>/dev/null); do
@@ -76,6 +78,7 @@ jobs:
               echo "$f $(wc -c < "s/App/BundledIdentity/$f") bytes"
             fi
           done
+          ls -l s/App/BundledIdentity
 
       - name: 亿连补丁
         if: env.REMOTE == '1'
@@ -115,69 +118,67 @@ jobs:
             -derivedDataPath build/x > b.log 2>&1
           rc=$?
           set -e
-          tail -15 b.log
+          tail -12 b.log
           if [ "$rc" -ne 0 ]; then
-            grep -aE "error:" b.log | head -10 | while IFS= read -r l; do echo "::error::$l"; done
+            grep -aE "error:" b.log | head -10 | while IFS= read -r l; do echo "::error::$l; done 2>/dev/null || true; done
             exit 1
           fi
+          APP=$(find build/x/Build/Products -maxdepth 3 -name '*.app' | head -1)
+          echo "APP=$APP"
           mkdir -p Payload Out
-          cp -R "$(find build/x/Build/Products -maxdepth 3 -name '*.app' | head -1)" Payload/
+          cp -R "$APP" Payload/
           zip -qry "Out/XiaoXiongMao.ipa" Payload
           ls -lh Out
 
       - name: 传 artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: ipa
           path: s/Out/XiaoXiongMao.ipa
 
       - name: 发 release
+        if: success()
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set +e
           TAG="v${{ env.SOURCE_VER }}-r${{ github.run_number }}"
-          {
-            echo "TAG=$TAG"
-            echo "PWD=$(pwd)"
-            ls -l s/Out 2>&1
-            echo "--- gh"; gh --version 2>&1
-            echo "--- create"
-            if gh release view "$TAG" >/dev/null 2>&1; then
-              gh release upload "$TAG" "s/Out/XiaoXiongMao.ipa" --clobber 2>&1
-            else
-              gh release create "$TAG" "s/Out/XiaoXiongMao.ipa" \
-                --title "小熊猫 ${{ env.SOURCE_VER }} · r${{ github.run_number }}" \
-                --notes "源码版本 ${{ env.SOURCE_VER }}，未签名 ipa，用巨魔安装。" 2>&1
-            fi
-            echo "rc=$?"
-            echo "--- list"; gh release list 2>&1 | head -5
-          } > /tmp/rel.log 2>&1
-          tail -40 /tmp/rel.log
-          cp /tmp/rel.log rel.log
-          git config user.name "build-bot"
-          git config user.email "build-bot@users.noreply.github.com"
-          git add -f rel.log
-          git commit -q -m "build status r${{ github.run_number }} [skip ci]" 2>&1 | tail -2
-          git push -q 2>&1 | tail -3
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "s/Out/XiaoXiongMao.ipa" --clobber
+          else
+            gh release create "$TAG" "s/Out/XiaoXiongMao.ipa" \
+              --title "小熊猫 ${{ env.SOURCE_VER }} · r${{ github.run_number }}" \
+              --notes "源码版本 ${{ env.SOURCE_VER }}，未签名 ipa，用巨魔安装。"
+          fi
+          echo "release rc=$?"
 
-      - name: 失败上报日志
-        if: failure()
+      - name: 诊断上报（总是执行）
+        if: always()
         continue-on-error: true
         run: |
           {
-            echo "FAILED run=${{ github.run_number }} ver=${{ env.SOURCE_VER }} inject=${{ env.INJECT }} remote=${{ env.REMOTE }}"
-            echo "--- 编译错误:"
-            grep -aE "error:" s/b.log 2>/dev/null | head -40
-            echo "--- 编译尾部:"
+            echo "run=${{ github.run_number }} job=${{ job.status }} ver=${{ env.SOURCE_VER }} inject=${{ env.INJECT }} remote=${{ env.REMOTE }}"
+            echo "--- s 目录"
+            ls -la s 2>&1 | head -20
+            echo "--- swift 数"
+            find s/App -name '*.swift' 2>/dev/null | wc -l
+            echo "--- 身份文件"
+            ls -l s/App/BundledIdentity 2>&1
+            echo "--- b.log 错误"
+            grep -aE "error:|BUILD FAILED|The following build commands failed" s/b.log 2>/dev/null | head -30
+            echo "--- b.log 尾部"
             tail -40 s/b.log 2>/dev/null
-            echo "--- 生成日志:"
+            echo "--- g.log 尾部"
             tail -20 s/g.log 2>/dev/null
-          } > rel.log
-          tail -60 rel.log
+            echo "--- Out"
+            ls -lh s/Out 2>&1
+          } > diag.log
+          cat diag.log
           git config user.name "build-bot"
           git config user.email "build-bot@users.noreply.github.com"
-          git add -f rel.log
-          git commit -q -m "fail log r${{ github.run_number }} [skip ci]" || true
-          git push -q || true
+          git add -f diag.log
+          git commit -q -m "diag r${{ github.run_number }} [skip ci]" || true
+          git pull --rebase -q || true
+          git push -q || git push -q --force-with-lease || true
