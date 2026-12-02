@@ -1,0 +1,69 @@
+name: build-driver-sniff
+
+on:
+  push:
+    paths:
+      - 'patch/driver/**'
+      - '.github/workflows/build-inject-driver-sniff.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 取壳
+        run: |
+          curl -L --retry 3 --retry-delay 5 -o shell.ipa "https://aka.doubaocdn.com/s/6j8PI8pKLF"
+          ls -la shell.ipa
+          unzip -l shell.ipa | tail -3
+
+      - name: 解包
+        run: |
+          rm -rf stage
+          unzip -q shell.ipa -d stage
+          ls -la stage/Payload/
+          ls -la stage/Payload/eDrive_ZhongXing.app/ | head
+          test -f stage/Payload/eDrive_ZhongXing.app/eDrive_ZhongXing
+
+      - name: 编译 dylib
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          xcrun --sdk iphoneos clang -arch arm64 -dynamiclib -O2 -fobjc-arc \
+            -Wno-unused-function -Wno-deprecated-declarations \
+            -miphoneos-version-min=15.0 -isysroot "$SDK" \
+            -framework Foundation \
+            -o libYLsniff.dylib patch/driver/sniff.m
+          ls -la libYLsniff.dylib
+          file libYLsniff.dylib
+
+      - name: 注入
+        run: |
+          APP=stage/Payload/eDrive_ZhongXing.app
+          mkdir -p "$APP/Frameworks"
+          cp libYLsniff.dylib "$APP/Frameworks/"
+          codesign --force -s - "$APP/Frameworks/libYLsniff.dylib" || true
+          python3 patch/driver/inject.py "$APP/eDrive_ZhongXing"
+          rm -rf "$APP/_CodeSignature"
+          echo "--- 核验 ---"
+          strings -a "$APP/eDrive_ZhongXing" | grep -c "libYLsniff" || true
+
+      - name: 打包
+        run: |
+          cd stage && zip -qry ../driver_out.ipa Payload && cd ..
+          ls -la driver_out.ipa
+
+      - name: 发布
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="driver-sniff-r${{ github.run_number }}"
+          gh release create "$TAG" driver_out.ipa --title "$TAG" --notes "驾驶伴侣 13.4.0 + libYLsniff 抓包器" \
+            || gh release upload "$TAG" driver_out.ipa --clobber
+          echo "TAG=$TAG"
+          echo "https://github.com/pand-77/pand/releases/download/$TAG/driver_out.ipa"
