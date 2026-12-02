@@ -10,9 +10,13 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: driver-sniff
+  cancel-in-progress: false
+
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -27,61 +31,66 @@ jobs:
       - name: 下载壳
         if: steps.shell.outputs.cache-hit != 'true'
         run: |
-          curl -L --retry 3 --retry-delay 5 --max-time 900 \
+          curl -fL --retry 3 --retry-delay 5 --max-time 900 \
             -o shell.ipa "https://aka.doubaocdn.com/s/6j8PI8pKLF"
           ls -la shell.ipa
           test -s shell.ipa
 
       - name: 解包
         run: |
+          set -eux
           rm -rf stage
           unzip -q shell.ipa -d stage
           APP=stage/Payload/eDrive_ZhongXing.app
           test -f "$APP/eDrive_ZhongXing"
           test -f "$APP/Info.plist"
-          echo "bundle: $(plutil -extract CFBundleIdentifier raw "$APP/Info.plist")"
-          echo "ver:    $(plutil -extract CFBundleShortVersionString raw "$APP/Info.plist")"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist"
 
       - name: 编译 dylib（纯 C，只依赖 libSystem）
         run: |
+          set -eux
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-          xcrun --sdk iphoneos clang -arch arm64 -dynamiclib -O2 \
+          clang -arch arm64 -dynamiclib -O2 \
             -install_name @executable_path/Frameworks/libYLsniff.dylib \
             -miphoneos-version-min=15.0 -isysroot "$SDK" \
             -Wno-unused-function \
             -o libYLsniff.dylib patch/driver/sniff.c
-          ls -la libYLsniff.dylib
-          file libYLsniff.dylib
-          echo '=== 依赖必须只有 libSystem ==='
+          ls -lh libYLsniff.dylib
+          lipo -info libYLsniff.dylib
+          echo '=== 依赖 ==='
           otool -L libYLsniff.dylib
-          echo '=== interpose 段 ==='
+          echo '=== interpose ==='
           otool -l libYLsniff.dylib | grep -A3 '__interpose' | head -12
 
       - name: 注入
         run: |
+          set -eux
           APP=stage/Payload/eDrive_ZhongXing.app
           mkdir -p "$APP/Frameworks"
           cp libYLsniff.dylib "$APP/Frameworks/"
-          codesign --force -s - "$APP/Frameworks/libYLsniff.dylib"
+          codesign -f -s - "$APP/Frameworks/libYLsniff.dylib"
           python3 patch/driver/inject.py "$APP/eDrive_ZhongXing"
-          echo '=== 核验 load command ==='
+          echo '=== load command ==='
           otool -L "$APP/eDrive_ZhongXing" | grep -i ylsniff
-          echo '=== 核验 dylib 签名 ==='
-          codesign -v "$APP/Frameworks/libYLsniff.dylib" && echo 'dylib 签名 OK'
+          echo '=== 签名 ==='
+          codesign -v "$APP/Frameworks/libYLsniff.dylib"
           rm -rf "$APP/_CodeSignature"
 
       - name: 打包
         run: |
+          set -eux
           cd stage && zip -qry ../driver_out.ipa Payload && cd ..
-          ls -la driver_out.ipa
+          ls -lh driver_out.ipa
           unzip -l driver_out.ipa | grep -E 'Frameworks/libYLsniff|eDrive_ZhongXing$'
 
       - name: 发布
+        if: success()
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
+          set -x
           TAG="driver-sniff-r${{ github.run_number }}"
-          gh release create "$TAG" driver_out.ipa --title "$TAG" \
-            --notes "驾驶伴侣 13.4.0 + libYLsniff 全量抓包器" \
-            || gh release upload "$TAG" driver_out.ipa --clobber
-          echo "https://github.com/pand-77/pand/releases/download/$TAG/driver_out.ipa"
+          gh release create "$TAG" driver_out.ipa --title "驾驶伴侣 13.4.0 抓包版 · r${{ github.run_number }}" --notes "注入 libYLsniff：10710/10711/10922 全量裸 TCP" || true
+          gh release list | head -3
