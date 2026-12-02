@@ -1,0 +1,33 @@
+name: build-sniff
+
+# 只编抓包 dylib（不需要 ipa）：产物作为 Release 资产，用 TrollFools 注入到驾驶伴侣。
+on: push: paths: ['Sniff/SniffKit.m', '.github/workflows/build-sniff.yml']
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 编译 dylib
+        run: |
+          mkdir -p Out
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun --sdk iphoneos clang -dynamiclib -arch arm64 \
+            -mios-version-min=15.0 -isysroot "$SDK" -fobjc-arc \
+            -framework Foundation \
+            Sniff/SniffKit.m -o Out/libSniff.dylib \
+            -install_name @executable_path/libSniff.dylib
+          codesign -f -s - Out/libSniff.dylib
+          lipo -info Out/libSniff.dylib
+          ls -l Out/libSniff.dylib
+          otool -s __DATA __interpose Out/libSniff.dylib | head -5
+
+      - name: 发 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: sniff-dylib-${{ github.run_number }}
+          name: 抓包 dylib ${{ github.run_number }}
+          files: Out/libSniff.dylib
