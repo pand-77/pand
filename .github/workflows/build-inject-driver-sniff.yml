@@ -26,9 +26,8 @@ jobs:
           set +e
           XSEL=$(xcode-select -p 2>&1 | head -1)
           SDKP=$(xcrun --sdk iphoneos --show-sdk-path 2>&1 | head -1)
-          APPS=$(ls /Applications 2>/dev/null | tr '\n' ',' | cut -c1-260)
           CLV=$(clang --version 2>&1 | head -1)
-          echo "::error title=env-probe::xsel=[$XSEL] | sdk=[$SDKP] | clang=[$CLV] | apps=[$APPS]"
+          echo "::error title=env-probe::xsel=[$XSEL] | sdk=[$SDKP] | clang=[$CLV]"
 
       - name: 取壳（带缓存）
         id: shell
@@ -70,6 +69,24 @@ jobs:
             exit 1
           fi
 
+      - name: 符号探测_dyscall
+        continue-on-error: true
+        run: |
+          set +e
+          cat > probe.c <<'EOF'
+          extern int yl_s(int, ...) __asm__("_syscall");
+          int yl_f(void) { return yl_s(3, 0, 0, 0); }
+          void *yl_ref(void) { return (void *)&yl_f; }
+          EOF
+          clang -target arm64-apple-ios15.0 -dynamiclib -isysroot "$SDKOK" -o probe.dylib probe.c 2>probe_err.txt
+          RC=$?
+          if [ $RC -eq 0 ]; then
+            echo "::notice title=SYSCALL_SYMBOL_OK::_syscall 可以链接，v4 方案成立"
+            nm -u probe.dylib
+          else
+            echo "::error title=SYSCALL_SYMBOL_FAIL::rc=$RC $(tail -4 probe_err.txt | tr '\n' '|' | cut -c1-700)"
+          fi
+
       - name: 编译 dylib
         run: |
           set +e
@@ -87,7 +104,7 @@ jobs:
           ls -lh libYLsniff.dylib
           lipo -info libYLsniff.dylib
           otool -L libYLsniff.dylib
-          echo "interpose-sect=$(otool -l libYLsniff.dylib | grep -c __interpose)"
+          echo "::notice title=dylib-ok::$(nm -u libYLsniff.dylib | tr '\n' ' ' | cut -c1-700)"
 
       - name: 注入
         run: |
