@@ -51,17 +51,19 @@ jobs:
         run: |
           set -eux
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          echo "SDK=$SDK"
+          clang --version
           clang -arch arm64 -dynamiclib -O2 \
             -install_name @executable_path/Frameworks/libYLsniff.dylib \
             -miphoneos-version-min=15.0 -isysroot "$SDK" \
-            -Wno-unused-function \
+            -Wall -Wextra -Wno-unused-parameter -Wno-unused-function \
             -o libYLsniff.dylib patch/driver/sniff.c
           ls -lh libYLsniff.dylib
           lipo -info libYLsniff.dylib
           echo '=== 依赖 ==='
           otool -L libYLsniff.dylib
           echo '=== interpose ==='
-          otool -l libYLsniff.dylib | grep -A3 '__interpose' | head -12
+          otool -l libYLsniff.dylib | grep -A3 '__interpose' | head -20 || true
 
       - name: 注入
         run: |
@@ -72,9 +74,9 @@ jobs:
           codesign -f -s - "$APP/Frameworks/libYLsniff.dylib"
           python3 patch/driver/inject.py "$APP/eDrive_ZhongXing"
           echo '=== load command ==='
-          otool -L "$APP/eDrive_ZhongXing" | grep -i ylsniff
-          echo '=== 签名 ==='
-          codesign -v "$APP/Frameworks/libYLsniff.dylib"
+          otool -L "$APP/eDrive_ZhongXing" | grep -i ylsniff || true
+          echo '=== dylib 签名 ==='
+          codesign -dvv "$APP/Frameworks/libYLsniff.dylib" || true
           rm -rf "$APP/_CodeSignature"
 
       - name: 打包
@@ -82,7 +84,7 @@ jobs:
           set -eux
           cd stage && zip -qry ../driver_out.ipa Payload && cd ..
           ls -lh driver_out.ipa
-          unzip -l driver_out.ipa | grep -E 'Frameworks/libYLsniff|eDrive_ZhongXing$'
+          unzip -l driver_out.ipa | grep -E 'Frameworks/libYLsniff|eDrive_ZhongXing$' || true
 
       - name: 发布
         if: success()

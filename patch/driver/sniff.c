@@ -1,6 +1,6 @@
 // libYLsniff.dylib —— 驾驶伴侣 13.4.0 专用裸 TCP 记录器（纯 C，不依赖 Foundation）
-// 只读不改：拦截 read/write/recv/send，把亿连通道上的原始字节原样落盘。
-// 构造期只用 POSIX，不触碰 ObjC 运行时，避免 dyld 初始化阶段崩溃。
+// 只读不改：拦截 read/write/recv/send/sendto/recvfrom/readv/writev，把亿连通道原始字节原样落盘。
+// 构造期只用 POSIX，不触碰 ObjC 运行时；不调用 syscall()（iOS SDK 无 sys/syscall.h）。
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,7 +13,7 @@
 #include <stdint.h>
 #include <sys/stat.h>
 #include <sys/socket.h>
-#include <sys/syscall.h>
+#include <sys/uio.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 
@@ -21,6 +21,10 @@ static ssize_t (*o_read)(int, void *, size_t) = NULL;
 static ssize_t (*o_write)(int, const void *, size_t) = NULL;
 static ssize_t (*o_recv)(int, void *, size_t, int) = NULL;
 static ssize_t (*o_send)(int, const void *, size_t, int) = NULL;
+static ssize_t (*o_recvfrom)(int, void *, size_t, int, struct sockaddr *, socklen_t *) = NULL;
+static ssize_t (*o_sendto)(int, const void *, size_t, int, const struct sockaddr *, socklen_t) = NULL;
+static ssize_t (*o_readv)(int, const struct iovec *, int) = NULL;
+static ssize_t (*o_writev)(int, const struct iovec *, int) = NULL;
 
 static __thread int t_in = 0;
 static int g_out = -1;
@@ -45,7 +49,7 @@ static int want(int p) {
 
 static ssize_t raw_write(int fd, const void *b, size_t n) {
     if (o_write) return o_write(fd, b, n);
-    return (ssize_t)syscall(SYS_write, fd, b, n);
+    return -1;
 }
 
 static int try_dir(const char *d, int idx) {
@@ -96,7 +100,7 @@ static void probe(int fd) {
         g_watch++;
         char b[128];
         int n = snprintf(b, sizeof(b), "OPEN fd=%d %d>%d\n", fd, lp, rp);
-        emit(b, (size_t)n);
+        if (n > 0) emit(b, (size_t)n);
     } else {
         g_state[fd] = 2;
     }
@@ -104,7 +108,7 @@ static void probe(int fd) {
 
 static void record(int fd, int dir, const void *buf, size_t len) {
     if (len == 0 || t_in) return;
-    if (fd < 0 || fd >= FDMAX) return;
+    if (fd < 0 || fd >= FDMAX || buf == NULL) return;
     if (!g_state[fd]) probe(fd);
     if (g_state[fd] != 1) return;
     if (g_bytes > (128ull << 20)) return;
@@ -151,27 +155,70 @@ static void record(int fd, int dir, const void *buf, size_t len) {
 }
 
 static ssize_t my_read(int fd, void *buf, size_t n) {
-    ssize_t r = o_read ? o_read(fd, buf, n) : (ssize_t)syscall(SYS_read, fd, buf, n);
+    if (!o_read) return -1;
+    ssize_t r = o_read(fd, buf, n);
     if (r > 0) record(fd, 0, buf, (size_t)r);
     return r;
 }
 
 static ssize_t my_write(int fd, const void *buf, size_t n) {
     record(fd, 1, buf, n);
-    return o_write ? o_write(fd, buf, n) : (ssize_t)syscall(SYS_write, fd, buf, n);
+    if (!o_write) return -1;
+    return o_write(fd, buf, n);
 }
 
 static ssize_t my_recv(int fd, void *buf, size_t n, int fl) {
-    ssize_t r = o_recv ? o_recv(fd, buf, n, fl)
-                       : (ssize_t)syscall(SYS_recvfrom, fd, buf, n, fl, NULL, NULL);
+    ssize_t r;
+    if (o_recv) r = o_recv(fd, buf, n, fl);
+    else if (o_read) r = o_read(fd, buf, n);
+    else return -1;
     if (r > 0) record(fd, 0, buf, (size_t)r);
     return r;
 }
 
 static ssize_t my_send(int fd, const void *buf, size_t n, int fl) {
     record(fd, 1, buf, n);
-    return o_send ? o_send(fd, buf, n, fl)
-                  : (ssize_t)syscall(SYS_sendto, fd, buf, n, fl, NULL, 0);
+    if (o_send) return o_send(fd, buf, n, fl);
+    if (o_write) return o_write(fd, buf, n);
+    return -1;
+}
+
+static ssize_t my_recvfrom(int fd, void *buf, size_t n, int fl, struct sockaddr *a, socklen_t *al) {
+    ssize_t r;
+    if (o_recvfrom) r = o_recvfrom(fd, buf, n, fl, a, al);
+    else if (o_recv) r = o_recv(fd, buf, n, fl);
+    else if (o_read) r = o_read(fd, buf, n);
+    else return -1;
+    if (r > 0) record(fd, 0, buf, (size_t)r);
+    return r;
+}
+
+static ssize_t my_sendto(int fd, const void *buf, size_t n, int fl, const struct sockaddr *a, socklen_t al) {
+    record(fd, 1, buf, n);
+    if (o_sendto) return o_sendto(fd, buf, n, fl, a, al);
+    if (o_send) return o_send(fd, buf, n, fl);
+    if (o_write) return o_write(fd, buf, n);
+    return -1;
+}
+
+static ssize_t my_readv(int fd, const struct iovec *iov, int cnt) {
+    if (!o_readv) return -1;
+    ssize_t r = o_readv(fd, iov, cnt);
+    if (r > 0) {
+        ssize_t left = r;
+        for (int i = 0; i < cnt && left > 0; i++) {
+            size_t c = (size_t)left < iov[i].iov_len ? (size_t)left : iov[i].iov_len;
+            record(fd, 0, iov[i].iov_base, c);
+            left -= (ssize_t)c;
+        }
+    }
+    return r;
+}
+
+static ssize_t my_writev(int fd, const struct iovec *iov, int cnt) {
+    for (int i = 0; i < cnt; i++) record(fd, 1, iov[i].iov_base, iov[i].iov_len);
+    if (!o_writev) return -1;
+    return o_writev(fd, iov, cnt);
 }
 
 #define YL_INTERPOSE(repl, orig)                                              \
@@ -186,18 +233,22 @@ YL_INTERPOSE(my_read, read)
 YL_INTERPOSE(my_write, write)
 YL_INTERPOSE(my_recv, recv)
 YL_INTERPOSE(my_send, send)
+YL_INTERPOSE(my_recvfrom, recvfrom)
+YL_INTERPOSE(my_sendto, sendto)
+YL_INTERPOSE(my_readv, readv)
+YL_INTERPOSE(my_writev, writev)
 
 static void *beat(void *arg) {
     (void)arg;
     for (;;) {
         sleep(5);
         if (g_out < 0) continue;
-        char b[200];
-        int n = snprintf(b, sizeof(b), "BEAT watch=%llu lines=%llu bytes=%llu dir=%d\n",
-                         g_watch, g_lines, g_bytes, g_dir_ok);
         if (t_in == 0) {
             t_in = 1;
-            emit(b, (size_t)n);
+            char b[200];
+            int n = snprintf(b, sizeof(b), "BEAT watch=%llu lines=%llu bytes=%llu dir=%d\n",
+                             g_watch, g_lines, g_bytes, g_dir_ok);
+            if (n > 0) emit(b, (size_t)n);
             t_in = 0;
         }
     }
@@ -210,16 +261,21 @@ static void yl_init(void) {
     o_write = (ssize_t (*)(int, const void *, size_t))dlsym(RTLD_NEXT, "write");
     o_recv = (ssize_t (*)(int, void *, size_t, int))dlsym(RTLD_NEXT, "recv");
     o_send = (ssize_t (*)(int, const void *, size_t, int))dlsym(RTLD_NEXT, "send");
+    o_recvfrom = (ssize_t (*)(int, void *, size_t, int, struct sockaddr *, socklen_t *))dlsym(RTLD_NEXT, "recvfrom");
+    o_sendto = (ssize_t (*)(int, const void *, size_t, int, const struct sockaddr *, socklen_t))dlsym(RTLD_NEXT, "sendto");
+    o_readv = (ssize_t (*)(int, const struct iovec *, int))dlsym(RTLD_NEXT, "readv");
+    o_writev = (ssize_t (*)(int, const struct iovec *, int))dlsym(RTLD_NEXT, "writev");
 
     ensure_out();
 
     if (g_out >= 0) {
         char b[256];
         int n = snprintf(b, sizeof(b),
-                         "===== libYLsniff 启动 pid=%d dir=%d r=%d w=%d rc=%d s=%d =====\n",
+                         "===== libYLsniff 启动 pid=%d dir=%d r=%d w=%d rc=%d s=%d rf=%d st=%d rv=%d wv=%d =====\n",
                          (int)getpid(), g_dir_ok, o_read != NULL, o_write != NULL,
-                         o_recv != NULL, o_send != NULL);
-        emit(b, (size_t)n);
+                         o_recv != NULL, o_send != NULL, o_recvfrom != NULL,
+                         o_sendto != NULL, o_readv != NULL, o_writev != NULL);
+        if (n > 0) emit(b, (size_t)n);
         pthread_t t;
         if (pthread_create(&t, NULL, beat, NULL) == 0) pthread_detach(t);
     }
