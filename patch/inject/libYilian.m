@@ -1,10 +1,12 @@
 // libYilian.dylib — 注入 CarWithin 1.0.5（com.hanlinzhou.SameDeviceCarPlayPoC）
-// 作用：从 AVSampleBufferDisplayLayer 抓 CarPlay 的 H.264 帧，按亿连协议推给熊猫车机。
+// 壳子一行不改：从 AVSampleBufferDisplayLayer 抓 CarPlay 的 H.264 帧，按亿连协议推给熊猫车机。
 // 端口：10710 视频（车机发 0x72 要帧）/ 10711 协商 / 10922 ECP 触摸
 
 #import <Foundation/Foundation.h>
+#import <AVFoundation/AVFoundation.h>
 #import <CoreMedia/CoreMedia.h>
 #import <CoreVideo/CoreVideo.h>
+#import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import <sys/socket.h>
 #import <netinet/in.h>
@@ -12,6 +14,8 @@
 #import <arpa/inet.h>
 #import <pthread.h>
 #import <unistd.h>
+#import <stdlib.h>
+#import <errno.h>
 #import <string.h>
 
 static int gVideoFd = -1;
@@ -19,9 +23,9 @@ static int gNegoFd = -1;
 static int gEcpFd = -1;
 
 static pthread_mutex_t gLock = PTHREAD_MUTEX_INITIALIZER;
-static NSData *gPending = nil;   // 新帧，等车机来取
-static NSData *gLast = nil;      // 上帧，车机连取时重发
-static NSData *gParams = nil;    // SPS/PPS annexB
+static NSData *gPending = nil;
+static NSData *gLast = nil;
+static NSData *gParams = nil;
 static BOOL gGotKey = NO;
 
 static uint64_t gSentFrames = 0;
@@ -55,8 +59,7 @@ static BOOL YLHasIDR(NSData *annexB) {
     for (NSUInteger i = 0; i + 5 <= n; i++) {
         if (b[i] == 0 && b[i + 1] == 0 && b[i + 2] == 0 && b[i + 3] == 1) {
             uint8_t t = b[i + 4] & 0x1F;
-            if (t == 5) return YES;
-            if (t == 7) return YES;
+            if (t == 5 || t == 7) return YES;
         }
     }
     return NO;
@@ -86,7 +89,7 @@ static void YLHandleSampleBuffer(CMSampleBufferRef sb) {
     CMFormatDescriptionRef fd = CMSampleBufferGetFormatDescription(sb);
     if (!fd) { gSkipped++; return; }
     FourCharCode codec = CMFormatDescriptionGetMediaSubType(fd);
-    if (codec != 'avc1') { gSkipped++; return; }   // 只吃压缩帧，解码后的 BGRA 不管
+    if (codec != 'avc1') { gSkipped++; return; }
 
     CMBlockBufferRef bb = CMSampleBufferGetDataBuffer(sb);
     if (!bb) { gSkipped++; return; }
@@ -102,6 +105,8 @@ static void YLHandleSampleBuffer(CMSampleBufferRef sb) {
     NSData *params = YLParameterSets(fd);
     if (params) { pthread_mutex_lock(&gLock); gParams = params; pthread_mutex_unlock(&gLock); }
 
+    if (!gGotKey && !idr) { gSkipped++; return; }
+
     NSMutableData *frame = [NSMutableData dataWithCapacity:annexB.length + 128];
     if (idr) {
         NSData *p = nil;
@@ -109,7 +114,6 @@ static void YLHandleSampleBuffer(CMSampleBufferRef sb) {
         if (p.length) [frame appendData:p];
         gGotKey = YES;
     }
-    if (!gGotKey && !idr) { gSkipped++; return; }   // 等第一个关键帧
     [frame appendData:annexB];
 
     CGSize dim = CMVideoFormatDescriptionGetPresentationDimensions(fd, YES, YES);
@@ -140,22 +144,21 @@ static void YLHandleSampleBuffer(CMSampleBufferRef sb) {
 
 @end
 
-static void YLInstallHook(void) {
+static BOOL YLInstallHook(void) {
     Class cls = NSClassFromString(@"AVSampleBufferDisplayLayer");
-    if (!cls) { NSLog(@"[亿连] 找不到 AVSampleBufferDisplayLayer"); return; }
-    SEL orig = @selector(enqueueSampleBuffer:);
-    SEL mine = @selector(yl_enqueueSampleBuffer:);
-    Method m1 = class_getInstanceMethod(cls, orig);
-    Method m2 = class_getInstanceMethod(cls, mine);
+    if (!cls) { NSLog(@"[亿连] 找不到 AVSampleBufferDisplayLayer"); return NO; }
+    Method m1 = class_getInstanceMethod(cls, @selector(enqueueSampleBuffer:));
+    Method m2 = class_getInstanceMethod(cls, @selector(yl_enqueueSampleBuffer:));
     if (m1 && m2) {
         method_exchangeImplementations(m1, m2);
-        NSLog(@"[亿连] 已接管 AVSampleBufferDisplayLayer.enqueueSampleBuffer");
-    } else {
-        NSLog(@"[亿连] hook 失败 m1=%p m2=%p", m1, m2);
+        NSLog(@"[亿连] 已接管 enqueueSampleBuffer");
+        return YES;
     }
+    NSLog(@"[亿连] hook 失败 m1=%p m2=%p", m1, m2);
+    return NO;
 }
 
-#pragma mark - socket 服务
+#pragma mark - socket
 
 static int YLListen(uint16_t port) {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -233,7 +236,7 @@ static void *YLVideoThread(void *arg) {
         while (YLReadFull(c, req, 8)) {
             if (req[0] == 0x72) YLReplyVideo();
         }
-        NSLog(@"[亿连] 10710 断开 已推 %llu 帧", gSentFrames);
+        NSLog(@"[亿连] 10710 断开，已推 %llu 帧", gSentFrames);
         close(c);
         gVideoFd = -1;
     }
@@ -259,27 +262,27 @@ static void *YLNegoThread(void *arg) {
             if (!YLReadFull(c, hdr, 8)) break;
             uint16_t type = (uint16_t)(hdr[0] | (hdr[1] << 8));
             uint16_t len = (uint16_t)(hdr[2] | (hdr[3] << 8));
+            BOOL ok = YES;
             if (len > 0) {
-                uint8_t *payload = malloc(len);
+                uint8_t *payload = (uint8_t *)malloc(len);
                 if (!payload) break;
-                BOOL ok = YLReadFull(c, payload, len);
-                if (ok && type == 0x0010) {
+                ok = YLReadFull(c, payload, len);
+                if (ok && type == 0x0010 && len >= 12) {
                     uint32_t w = 0, h = 0, br = 0;
-                    if (len >= 12) {
-                        memcpy(&w, payload + 0, 4);
-                        memcpy(&h, payload + 4, 4);
-                        memcpy(&br, payload + 8, 4);
-                    }
-                    NSLog(@"[亿连] 协商参数 %u×%u 码率 %u", w, h, br);
+                    memcpy(&w, payload + 0, 4);
+                    memcpy(&h, payload + 4, 4);
+                    memcpy(&br, payload + 8, 4);
+                    NSLog(@"[亿连] 协商参数 %u x %u 码率 %u", w, h, br);
                 }
                 free(payload);
-                if (!ok) break;
             }
+            if (!ok) break;
             if (type == 0x0010) {
                 YLWriteAll(c, reply, sizeof(reply));
                 NSLog(@"[亿连] 已回协商 0x11");
             } else if (type == 0x0040) {
                 YLWriteAll(c, ack, sizeof(ack));
+                NSLog(@"[亿连] 已回 0x41");
             }
         }
         NSLog(@"[亿连] 10711 断开");
@@ -309,7 +312,7 @@ static void *YLEcpThread(void *arg) {
             if (total < 16 || total > (1u << 22)) break;
             uint32_t rest = total - 16;
             if (rest) {
-                uint8_t *payload = malloc(rest);
+                uint8_t *payload = (uint8_t *)malloc(rest);
                 if (!payload) break;
                 BOOL ok = YLReadFull(c, payload, rest);
                 if (!ok) { free(payload); break; }
@@ -346,7 +349,7 @@ static void YLStartServers(void) {
         for (;;) {
             sleep(5);
             NSLog(@"[亿连] 样本 %llu / 推 %llu / 空 %llu / 跳过 %llu", gHooked, gSentFrames, gEmptyReplies, gSkipped);
-            if (gWidth > 0) NSLog(@"[亿连] 当前画面 %.0f×%.0f", gWidth, gHeight);
+            if (gWidth > 0) NSLog(@"[亿连] 当前画面 %.0f x %.0f", gWidth, gHeight);
         }
     });
 }
