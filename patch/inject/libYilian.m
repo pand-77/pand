@@ -1,5 +1,6 @@
 // libYilian.dylib — 注入 CarWithin 1.0.5（com.hanlinzhou.SameDeviceCarPlayPoC）
-// 壳子一行不改：从 AVSampleBufferDisplayLayer 抓 CarPlay 的 H.264 帧，按亿连协议推给熊猫车机。
+// 1) 在「输出方式」菜单里插入一项「熊猫」，选中即启动
+// 2) 从 AVSampleBufferDisplayLayer 抓 CarPlay 的 H.264 帧，按亿连协议推给车机
 // 端口：10710 视频（车机发 0x72 要帧）/ 10711 协商 / 10922 ECP 触摸
 
 #import <Foundation/Foundation.h>
@@ -27,6 +28,8 @@ static NSData *gPending = nil;
 static NSData *gLast = nil;
 static NSData *gParams = nil;
 static BOOL gGotKey = NO;
+static BOOL gServersStarted = NO;
+static BOOL gPandaChosen = NO;
 
 static uint64_t gSentFrames = 0;
 static uint64_t gEmptyReplies = 0;
@@ -36,7 +39,9 @@ static CGFloat gWidth = 0, gHeight = 0;
 
 static const uint8_t kStartCode[4] = {0, 0, 0, 1};
 
-#pragma mark - annexB 工具
+static void YLStartServers(void);
+
+#pragma mark - annexB
 
 static NSData *YLAnnexBFromAVCC(const uint8_t *p, size_t len) {
     if (!p || len < 5) return nil;
@@ -88,8 +93,7 @@ static void YLHandleSampleBuffer(CMSampleBufferRef sb) {
     if (!sb) return;
     CMFormatDescriptionRef fd = CMSampleBufferGetFormatDescription(sb);
     if (!fd) { gSkipped++; return; }
-    FourCharCode codec = CMFormatDescriptionGetMediaSubType(fd);
-    if (codec != 'avc1') { gSkipped++; return; }
+    if (CMFormatDescriptionGetMediaSubType(fd) != 'avc1') { gSkipped++; return; }
 
     CMBlockBufferRef bb = CMSampleBufferGetDataBuffer(sb);
     if (!bb) { gSkipped++; return; }
@@ -104,7 +108,6 @@ static void YLHandleSampleBuffer(CMSampleBufferRef sb) {
     BOOL idr = YLHasIDR(annexB);
     NSData *params = YLParameterSets(fd);
     if (params) { pthread_mutex_lock(&gLock); gParams = params; pthread_mutex_unlock(&gLock); }
-
     if (!gGotKey && !idr) { gSkipped++; return; }
 
     NSMutableData *frame = [NSMutableData dataWithCapacity:annexB.length + 128];
@@ -124,38 +127,83 @@ static void YLHandleSampleBuffer(CMSampleBufferRef sb) {
     pthread_mutex_unlock(&gLock);
 }
 
-#pragma mark - hook
+#pragma mark - hook 画面
 
 @interface AVSampleBufferDisplayLayer (YilianHook)
 - (void)yl_enqueueSampleBuffer:(CMSampleBufferRef)sampleBuffer;
 @end
 
 @implementation AVSampleBufferDisplayLayer (YilianHook)
-
 - (void)yl_enqueueSampleBuffer:(CMSampleBufferRef)sampleBuffer {
-    @try {
-        gHooked++;
-        YLHandleSampleBuffer(sampleBuffer);
-    } @catch (NSException *e) {
-        NSLog(@"[亿连] 帧处理异常: %@", e);
-    }
+    @try { gHooked++; YLHandleSampleBuffer(sampleBuffer); }
+    @catch (NSException *e) { NSLog(@"[亿连] 帧异常: %@", e); }
     [self yl_enqueueSampleBuffer:sampleBuffer];
 }
-
 @end
 
-static BOOL YLInstallHook(void) {
-    Class cls = NSClassFromString(@"AVSampleBufferDisplayLayer");
-    if (!cls) { NSLog(@"[亿连] 找不到 AVSampleBufferDisplayLayer"); return NO; }
-    Method m1 = class_getInstanceMethod(cls, @selector(enqueueSampleBuffer:));
-    Method m2 = class_getInstanceMethod(cls, @selector(yl_enqueueSampleBuffer:));
-    if (m1 && m2) {
-        method_exchangeImplementations(m1, m2);
-        NSLog(@"[亿连] 已接管 enqueueSampleBuffer");
-        return YES;
-    }
-    NSLog(@"[亿连] hook 失败 m1=%p m2=%p", m1, m2);
+#pragma mark - hook 输出菜单（插入「熊猫」）
+
+static BOOL YLIsOutputMenuTitle(NSString *t) {
+    if (!t.length) return NO;
+    if ([t containsString:@"寸"]) return YES;
+    if ([t isEqualToString:@"CarLife 连接"]) return YES;
+    if ([t isEqualToString:@"CarLink 中继"]) return YES;
+    if ([t containsString:@"CarLife"] || [t containsString:@"CarLink"]) return YES;
     return NO;
+}
+
+static UIMenu *YLPatchMenu(UIMenu *menu) {
+    if (!menu) return menu;
+    NSArray<UIMenuElement *> *kids = menu.children;
+    if (kids.count < 2 || kids.count > 30) return menu;
+
+    NSInteger hits = 0;
+    for (UIMenuElement *e in kids) {
+        if (YLIsOutputMenuTitle(e.title)) hits++;
+    }
+    if (hits < 2) return menu;
+    for (UIMenuElement *e in kids) {
+        if ([e.title isEqualToString:@"熊猫"]) return menu;
+    }
+
+    UIAction *action = [UIAction actionWithTitle:@"熊猫" image:nil identifier:@"yl.panda" handler:^(__kindof UIAction *a) {
+        gPandaChosen = YES;
+        NSLog(@"[亿连] 输出方式已选：熊猫，启动 10710/10711/10922");
+        YLStartServers();
+    }];
+    NSMutableArray<UIMenuElement *> *nw = [NSMutableArray arrayWithObject:action];
+    [nw addObjectsFromArray:kids];
+    NSLog(@"[亿连] 已在输出菜单插入「熊猫」（原 %lu 项）", (unsigned long)kids.count);
+    return [menu menuByReplacingChildren:nw];
+}
+
+@interface UIButton (YilianMenu)
+- (void)yl_setMenu:(UIMenu *)menu;
+@end
+
+@implementation UIButton (YilianMenu)
+- (void)yl_setMenu:(UIMenu *)menu {
+    UIMenu *patched = menu;
+    @try { patched = YLPatchMenu(menu); }
+    @catch (NSException *e) { NSLog(@"[亿连] 菜单插入异常: %@", e); patched = menu; }
+    [self yl_setMenu:patched];
+}
+@end
+
+static BOOL YLSwizzle(Class cls, SEL orig, SEL mine) {
+    if (!cls) return NO;
+    Method m1 = class_getInstanceMethod(cls, orig);
+    Method m2 = class_getInstanceMethod(cls, mine);
+    if (!m1 || !m2) return NO;
+    method_exchangeImplementations(m1, m2);
+    return YES;
+}
+
+static void YLInstallHooks(void) {
+    Class layer = NSClassFromString(@"AVSampleBufferDisplayLayer");
+    BOOL a = YLSwizzle(layer, @selector(enqueueSampleBuffer:), @selector(yl_enqueueSampleBuffer:));
+    BOOL b = YLSwizzle([UIButton class], @selector(setMenu:), @selector(yl_setMenu:));
+    NSLog(@"[亿连] hook 画面=%@ 菜单=%@", a ? @"OK" : @"FAIL", b ? @"OK" : @"FAIL");
 }
 
 #pragma mark - socket
@@ -340,6 +388,12 @@ static void *YLEcpThread(void *arg) {
 }
 
 static void YLStartServers(void) {
+    static pthread_mutex_t onceLock = PTHREAD_MUTEX_INITIALIZER;
+    pthread_mutex_lock(&onceLock);
+    if (gServersStarted) { pthread_mutex_unlock(&onceLock); return; }
+    gServersStarted = YES;
+    pthread_mutex_unlock(&onceLock);
+
     pthread_t t;
     pthread_create(&t, NULL, YLVideoThread, NULL);
     pthread_create(&t, NULL, YLNegoThread, NULL);
@@ -348,7 +402,8 @@ static void YLStartServers(void) {
     dispatch_async(dispatch_get_global_queue(0, 0), ^{
         for (;;) {
             sleep(5);
-            NSLog(@"[亿连] 样本 %llu / 推 %llu / 空 %llu / 跳过 %llu", gHooked, gSentFrames, gEmptyReplies, gSkipped);
+            NSLog(@"[亿连] 样本 %llu / 推 %llu / 空 %llu / 跳过 %llu / 选熊猫 %d",
+                  gHooked, gSentFrames, gEmptyReplies, gSkipped, gPandaChosen ? 1 : 0);
             if (gWidth > 0) NSLog(@"[亿连] 当前画面 %.0f x %.0f", gWidth, gHeight);
         }
     });
@@ -360,7 +415,7 @@ __attribute__((constructor))
 static void YLInit(void) {
     @autoreleasepool {
         NSLog(@"[亿连] libYilian 加载 in %@", NSProcessInfo.processInfo.processName);
-        YLInstallHook();
+        YLInstallHooks();
         YLStartServers();
     }
 }
