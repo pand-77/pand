@@ -21,25 +21,25 @@ import sys
 def patch(path, old, new, label):
     text = open(path, encoding='utf-8').read()
     if new in text and old not in text:
-        print("  OK %s（已是新版）" % label)
+        print("  ✓ %s（已是新版）" % label)
         return
     if old not in text:
-        sys.exit("  FAIL %s 找不到目标行：%s" % (label, old))
+        sys.exit("  ✗ %s 找不到目标行：%s" % (label, old))
     open(path, 'w', encoding='utf-8').write(text.replace(old, new))
-    print("  OK %s" % label)
+    print("  ✓ %s" % label)
 
 def patch_any(path, olds, new, label):
     """同一处历史上换过几次默认值：任一旧值命中都算，全部都没有才中止。"""
     text = open(path, encoding='utf-8').read()
     if new in text:
-        print("  OK %s（已是新版）" % label)
+        print("  ✓ %s（已是新版）" % label)
         return
     for old in olds:
         if old in text:
             open(path, 'w', encoding='utf-8').write(text.replace(old, new))
-            print("  OK %s" % label)
+            print("  ✓ %s" % label)
             return
-    sys.exit("  FAIL %s 找不到任何旧值：%s" % (label, " / ".join(olds)))
+    sys.exit("  ✗ %s 找不到任何旧值：%s" % (label, " / ".join(olds)))
 
 # 预热源的复用 key 里带了码率：预热时拿不到协商值用 4_000_000，起流时用协商的
 # 4_194_304，两者不等 → 起流时把已经跑起来的预热源拆掉重建，
@@ -76,16 +76,16 @@ patch('App/PandaScreen.swift',
 # 真机已经确认「风格 1 + 不轮换」才是对的，这里一次性改死，别让两处默认值互相打架。
 INJ = open('Inject/PandaInject.swift', encoding='utf-8').read()
 if 'enableMediaControlStart' in INJ:
-    print("  OK 注入开关（已是新版）")
+    print("  ✓ 注入开关（已是新版）")
 else:
     OLD_INJ = "        PandaSession.autoCycle = true\n"
     NEW_INJ = ("        PandaSession.autoCycle = false\n"
                "        PandaSession.liveStyle = 1\n"
                "        PandaSession.enableMediaControlStart = true\n")
     if OLD_INJ not in INJ:
-        sys.exit("  FAIL 注入入口找不到 autoCycle = true")
+        sys.exit("  ✗ 注入入口找不到 autoCycle = true")
     open('Inject/PandaInject.swift', 'w', encoding='utf-8').write(INJ.replace(OLD_INJ, NEW_INJ, 1))
-    print("  OK 注入入口：不轮换 · 风格 1 · 补发 0x20590")
+    print("  ✓ 注入入口：不轮换 · 风格 1 · 补发 0x20590")
 
 # r45：1.5 在协商阶段会主动发 ECP 0x00020590 + {"control":1}（0x1000055f4 构造、
 # 0x1000061c8 发送，紧跟 media_negotiation 埋点）。我们从来没发过这条，
@@ -121,16 +121,16 @@ NEW_START = ('log("★ 车机说数据开始（0x0070）· 已回 0x0071 · 先�
 
 text = open('App/PandaSession.swift', encoding='utf-8').read()
 if 'sendMediaControlStartPacket' in text:
-    print("  OK 投屏控制开始 0x20590（已是新版）")
+    print("  ✓ 投屏控制开始 0x20590（已是新版）")
 else:
     if MC_ANCHOR not in text:
-        sys.exit("  FAIL 找不到 MARK: - 监听 锚点")
+        sys.exit("  ✗ 找不到 MARK: - 监听 锚点")
     if OLD_START not in text:
-        sys.exit("  FAIL 找不到 0x0070 日志锚点")
+        sys.exit("  ✗ 找不到 0x0070 日志锚点")
     text = text.replace(MC_ANCHOR, MC_METHOD + MC_ANCHOR, 1)
     text = text.replace(OLD_START, NEW_START, 1)
     open('App/PandaSession.swift', 'w', encoding='utf-8').write(text)
-    print("  OK 注入 0x20590 发送逻辑")
+    print("  ✓ 注入 0x20590 发送逻辑")
 FIX
 
 # r51：按 2026-12-02 真机抓包统一调参
