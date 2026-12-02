@@ -21,65 +21,64 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: 取 base 包（CarWithin 1.0.5）
+      - name: 取 base 包
         run: |
-          set -e
+          set -eux
           curl -L --retry 3 --retry-delay 2 -o base.ipa "https://aka.doubaocdn.com/s/vMgtuaK5No"
           ls -lh base.ipa
           rm -rf w && mkdir w && unzip -q base.ipa -d w
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' w/Payload/TDSCarKit.app/Info.plist
-          ls -l w/Payload/TDSCarKit.app/TDSCarKit
 
       - name: 编 dylib
         run: |
-          set -e
+          set -eux
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
           echo "SDK=$SDK"
-          clang -arch arm64 -dynamiclib -fobjc-arc -O2 \
+          clang -arch arm64 -dynamiclib -fobjc-arc -O2 -Wno-multichar \
             -miphoneos-version-min=16.0 -isysroot "$SDK" \
             -framework Foundation -framework CoreMedia -framework CoreVideo -framework UIKit \
             -o libYilian.dylib patch/inject/libYilian.m 2>&1 | tee cc.log
           lipo -info libYilian.dylib
           ls -lh libYilian.dylib
-          codesign -f -s - libYilian.dylib
 
-      - name: 注入并打包
+      - name: 注入打包
         run: |
-          set -e
-          python3 -m pip install --quiet lief
+          set -eux
+          python3 -m pip install --quiet --break-system-packages lief || python3 -m pip install --quiet --user lief
           python3 patch/inject/inject.py w/Payload/TDSCarKit.app/TDSCarKit libYilian.dylib
           mkdir -p w/Payload/TDSCarKit.app/Frameworks
           cp libYilian.dylib w/Payload/TDSCarKit.app/Frameworks/
           codesign -f -s - w/Payload/TDSCarKit.app/Frameworks/libYilian.dylib
-          otool -L w/Payload/TDSCarKit.app/TDSCarKit | head -10
+          otool -L w/Payload/TDSCarKit.app/TDSCarKit | head -12
           cd w && zip -qry ../YilianInject.ipa Payload && cd ..
           ls -lh YilianInject.ipa
 
       - name: 发布
+        if: success()
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          set -x
           TAG="yilian-r${{ github.run_number }}"
-          gh release create "$TAG" YilianInject.ipa \
-            --title "CarWithin 1.0.5 + 亿连 · r${{ github.run_number }}" \
-            --notes "base: ios16_CarWithin.ipa (1.0.5 / 261129.0116)，注入 libYilian：10710 视频 / 10711 协商 / 10922 触摸。" \
-            --prerelease || true
+          gh release create "$TAG" YilianInject.ipa --title "CarWithin 1.0.5 + 亿连 · r${{ github.run_number }}" --notes "base ios16_CarWithin.ipa 1.0.5，注入 libYilian（10710/10711/10922）" --prerelease || true
           gh release list | head -3
 
-      - name: 失败日志
-        if: failure()
+      - name: 诊断
+        if: always()
         continue-on-error: true
         run: |
           {
-            echo "FAILED r${{ github.run_number }}"
-            echo '--- cc.log'; tail -40 cc.log 2>/dev/null
+            echo "run=${{ github.run_number }} status=${{ job.status }}"
+            echo '--- cc.log'; tail -50 cc.log 2>/dev/null
+            echo '--- otool'; otool -L w/Payload/TDSCarKit.app/TDSCarKit 2>/dev/null | head -12
             echo '--- 产物'; ls -lh YilianInject.ipa 2>/dev/null
+            echo '--- dylib'; lipo -info libYilian.dylib 2>/dev/null
           } > inject.log
           cat inject.log
           git config user.name build-bot
           git config user.email build-bot@users.noreply.github.com
           git add -f inject.log
-          git commit -q -m "inject fail r${{ github.run_number }} [skip ci]" || true
+          git commit -q -m "inject diag r${{ github.run_number }} [skip ci]" || true
           git pull --rebase -q || true
           git push -q || true
