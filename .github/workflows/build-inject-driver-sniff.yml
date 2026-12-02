@@ -28,7 +28,6 @@ jobs:
           rm -rf stage
           unzip -q shell.ipa -d stage
           ls -la stage/Payload/
-          ls -la stage/Payload/eDrive_ZhongXing.app/ | head
           test -f stage/Payload/eDrive_ZhongXing.app/eDrive_ZhongXing
 
       - name: 编译 dylib

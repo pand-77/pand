@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # 在 Mach-O 头部空隙里原地插入一条 LC_LOAD_DYLIB，不移动任何段数据
-import struct, sys, os
+import struct, sys
 
 DYLIB = "@executable_path/Frameworks/libYLsniff.dylib"
 
