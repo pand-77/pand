@@ -1,14 +1,18 @@
-// 抓包件：注入到「驾驶伴侣」，只记录不改行为。
-// 拦 libsystem 的 send/recv/write/read/sendto/recvfrom/writev，
-// 只记 socket fd（getsockopt SO_TYPE 判定），每条：时间 + 方向 + 端口 + 长度 + 前 64 字节。
-// 日志落到沙盒 tmp/sniff.txt，同时起 9799 端口的 HTTP 让手机 Safari 直接下载。
+// 抓包件 v2：注入「驾驶伴侣」，只记录不改行为。
 //
-// 两个必须小心的点：
-// 1) __interpose 之后本镜像内再调同名函数会递归 → 一律走 dlsym(RTLD_NEXT) 拿到的原函数。
-// 2) 写日志本身会落到 write → 又进 record → 持锁递归死锁 → 用线程局部重入标志挡掉。
+// v1 的致命 bug（有 .ips 为证）：
+//   my_read -> dlsym(RTLD_NEXT,"read") -> 拿到的是 my_read 自己 -> 无限自递归
+//   -> 1MB 主线程栈耗尽 -> EXC_BAD_ACCESS / KERN_PROTECTION_FAILURE at STACK GUARD。
+//   __DATA,__interpose 生效后，dlsym(RTLD_NEXT) 解析同名符号会被 interpose 影响，
+//   拿回 replacement 本身，这是坑的根源。
+//
+// v2 的解法：原函数一律走 syscall() 直通。系统调用不经过符号绑定表，
+//   不会被 interpose 改写，结构上不可能再递归。
+//   read=3 write=4 sendto=133 recvfrom=134 writev=121（XNU arm64 BSD 号）
 #import <Foundation/Foundation.h>
 #include <sys/socket.h>
 #include <sys/uio.h>
+#include <sys/syscall.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <pthread.h>
@@ -18,7 +22,23 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
-#include <dlfcn.h>
+
+// XNU arm64 BSD 系统调用号兜底（SDK 未定义时也能编过）
+#ifndef SYS_read
+#define SYS_read     3
+#endif
+#ifndef SYS_write
+#define SYS_write    4
+#endif
+#ifndef SYS_writev
+#define SYS_writev   121
+#endif
+#ifndef SYS_sendto
+#define SYS_sendto   133
+#endif
+#ifndef SYS_recvfrom
+#define SYS_recvfrom 134
+#endif
 
 #define HEAD_BYTES 64
 #define MAX_BYTES  (48u * 1024u * 1024u)
@@ -29,36 +49,26 @@ static unsigned long gWritten = 0;
 static struct timespec gStart;
 static char gPath[512];
 static __thread int gInRecord = 0;
+static volatile int gHttpStarted = 0;
 
-typedef ssize_t (*send_t)(int, const void *, size_t, int);
-typedef ssize_t (*sendto_t)(int, const void *, size_t, int, const struct sockaddr *, socklen_t);
-typedef ssize_t (*recv_t)(int, void *, size_t, int);
-typedef ssize_t (*recvfrom_t)(int, void *, size_t, int, struct sockaddr *, socklen_t *);
-typedef ssize_t (*write_t)(int, const void *, size_t);
-typedef ssize_t (*read_t)(int, void *, size_t);
-typedef ssize_t (*writev_t)(int, const struct iovec *, int);
-
-static send_t     o_send;
-static sendto_t   o_sendto;
-static recv_t     o_recv;
-static recvfrom_t o_recvfrom;
-static write_t    o_write;
-static read_t     o_read;
-static writev_t   o_writev;
-
-// 原函数懒加载：constructor 之前若已有调用也不会崩
-#define ORIG(name, type) \
-    static inline type orig_##name(void) { \
-        if (!o_##name) o_##name = (type)dlsym(RTLD_NEXT, #name); \
-        return o_##name; \
-    }
-ORIG(send, send_t)
-ORIG(sendto, sendto_t)
-ORIG(recv, recv_t)
-ORIG(recvfrom, recvfrom_t)
-ORIG(write, write_t)
-ORIG(read, read_t)
-ORIG(writev, writev_t)
+// ── 直通层：syscall 绕过 libc 封装 ──
+static inline ssize_t raw_read(int fd, void *b, size_t n) {
+    return (ssize_t)syscall(SYS_read, fd, b, n);
+}
+static inline ssize_t raw_write(int fd, const void *b, size_t n) {
+    return (ssize_t)syscall(SYS_write, fd, b, n);
+}
+static inline ssize_t raw_sendto(int fd, const void *b, size_t n, int f,
+                                 const struct sockaddr *a, socklen_t al) {
+    return (ssize_t)syscall(SYS_sendto, fd, b, n, f, a, (int)al);
+}
+static inline ssize_t raw_recvfrom(int fd, void *b, size_t n, int f,
+                                   struct sockaddr *a, socklen_t *al) {
+    return (ssize_t)syscall(SYS_recvfrom, fd, b, n, f, a, (int *)al);
+}
+static inline ssize_t raw_writev(int fd, const struct iovec *v, int c) {
+    return (ssize_t)syscall(SYS_writev, fd, v, c);
+}
 
 static double nowMs(void) {
     struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
@@ -73,46 +83,58 @@ static int isSocket(int fd) {
 static void endpoints(int fd, char *out, size_t n) {
     struct sockaddr_in6 p6; socklen_t l6 = sizeof(p6);
     struct sockaddr_in  p4; socklen_t l4 = sizeof(p4);
-    char peer[64] = "?";
-    char local[64] = "?";
+    char peer[64] = "?", local[64] = "?";
     if (getpeername(fd, (struct sockaddr *)&p6, &l6) == 0 && p6.sin6_family == AF_INET6) {
         char ip[INET6_ADDRSTRLEN] = "?";
         inet_ntop(AF_INET6, &p6.sin6_addr, ip, sizeof(ip));
         snprintf(peer, sizeof(peer), "%s:%u", ip, ntohs(p6.sin6_port));
-    } else if (getpeername(fd, (struct sockaddr *)&p4, &l4) == 0) {
-        char ip[INET_ADDRSTRLEN] = "?";
-        inet_ntop(AF_INET, &p4.sin_addr, ip, sizeof(ip));
-        snprintf(peer, sizeof(peer), "%s:%u", ip, ntohs(p4.sin_port));
+    } else {
+        l4 = sizeof(p4);
+        if (getpeername(fd, (struct sockaddr *)&p4, &l4) == 0) {
+            char ip[INET_ADDRSTRLEN] = "?";
+            inet_ntop(AF_INET, &p4.sin_addr, ip, sizeof(ip));
+            snprintf(peer, sizeof(peer), "%s:%u", ip, ntohs(p4.sin_port));
+        }
     }
     l4 = sizeof(p4);
     if (getsockname(fd, (struct sockaddr *)&p4, &l4) == 0) {
         snprintf(local, sizeof(local), "%u", ntohs(p4.sin_port));
     }
-    snprintf(out, n, "%s->%s", local, peer);
+    snprintf(out, n, "%s>%s", local, peer);
 }
 
 static void record(char dir, int fd, const void *buf, ssize_t len) {
     if (len <= 0 || !buf) return;
     if (gInRecord) return;                 // 写日志自己触发的 write/read，直接放过
     if (!isSocket(fd)) return;
-    char ep[128]; endpoints(fd, ep, sizeof(ep));
-    if (strstr(ep, ":9799")) return;      // 别把导出通道自己记进去
+    char ep[160]; endpoints(fd, ep, sizeof(ep));
+    if (strncmp(ep, "9799>", 5) == 0) return;   // 别把导出通道自己记进去
 
     const unsigned char *p = (const unsigned char *)buf;
     size_t head = (size_t)len < HEAD_BYTES ? (size_t)len : HEAD_BYTES;
     char hex[HEAD_BYTES * 3 + 4]; size_t k = 0;
-    for (size_t i = 0; i < head; i++) k += snprintf(hex + k, sizeof(hex) - k, "%02X ", p[i]);
-    hex[k] = 0;
+    for (size_t i = 0; i < head; i++) k += (size_t)snprintf(hex + k, sizeof(hex) - k, "%02X ", p[i]);
+    hex[k < sizeof(hex) ? k : sizeof(hex) - 1] = 0;
 
     gInRecord = 1;
     pthread_mutex_lock(&gLock);
     if (!gFile) {
         const char *home = getenv("HOME");
-        snprintf(gPath, sizeof(gPath), "%s/tmp/sniff.txt", home ? home : "/tmp");
-        gFile = fopen(gPath, "a");
+        if (home) {
+            snprintf(gPath, sizeof(gPath), "%s/Documents/sniff.txt", home);
+            gFile = fopen(gPath, "a");
+            if (!gFile) {   // Documents 不可写就退回 tmp
+                snprintf(gPath, sizeof(gPath), "%s/tmp/sniff.txt", home);
+                gFile = fopen(gPath, "a");
+            }
+        }
+        if (!gFile) {
+            snprintf(gPath, sizeof(gPath), "/tmp/sniff.txt");
+            gFile = fopen(gPath, "a");
+        }
         if (gFile) {
             time_t now = time(NULL);
-            fprintf(gFile, "# 驾驶伴侣抓包 %s", ctime(&now));
+            fprintf(gFile, "# 驾驶伴侣抓包 v2 start=%ld\n", (long)now);
             fflush(gFile);
         }
     }
@@ -125,18 +147,22 @@ static void record(char dir, int fd, const void *buf, ssize_t len) {
     gInRecord = 0;
 }
 
-// ── HTTP：Safari 打开 http://手机IP:9799/ 直接下载 ──
+// ── HTTP：Safari 打开 http://127.0.0.1:9799/ 直接下载 ──
 static void *httpLoop(void *arg) {
+    // socket/bind/listen/accept 没被 hook，直接调 libc 即可；
+    // 只有 read/write/send/recv 才必须走 syscall。
     int srv = socket(AF_INET, SOCK_STREAM, 0);
     if (srv < 0) return NULL;
-    int on = 1; setsockopt(srv, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
+    int on = 1;
+    setsockopt(srv, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
     struct sockaddr_in a; memset(&a, 0, sizeof(a));
     a.sin_family = AF_INET; a.sin_addr.s_addr = htonl(INADDR_ANY); a.sin_port = htons(9799);
     if (bind(srv, (struct sockaddr *)&a, sizeof(a)) < 0 || listen(srv, 8) < 0) { close(srv); return NULL; }
     for (;;) {
         int c = accept(srv, NULL, NULL);
         if (c < 0) continue;
-        char req[1024]; recv(c, req, sizeof(req) - 1, 0);
+        char req[1024];
+        raw_read(c, req, sizeof(req) - 1);   // 只丢弃请求头
         pthread_mutex_lock(&gLock);
         long total = 0; char *body = NULL;
         FILE *f = gPath[0] ? fopen(gPath, "r") : NULL;
@@ -154,8 +180,8 @@ static void *httpLoop(void *arg) {
             "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\n"
             "Content-Disposition: attachment; filename=sniff.txt\r\nContent-Length: %ld\r\n"
             "Connection: close\r\n\r\n", total);
-        write(c, hdr, (size_t)hl);
-        if (body) { write(c, body, (size_t)total); free(body); }
+        raw_write(c, hdr, (size_t)hl);
+        if (body) { raw_write(c, body, (size_t)total); free(body); }
         close(c);
     }
     return NULL;
@@ -163,44 +189,46 @@ static void *httpLoop(void *arg) {
 
 __attribute__((constructor)) static void sniffInit(void) {
     clock_gettime(CLOCK_MONOTONIC, &gStart);
-    pthread_t t; pthread_create(&t, NULL, httpLoop, NULL);
+    if (__sync_bool_compare_and_swap(&gHttpStarted, 0, 1)) {
+        pthread_t t;
+        if (pthread_create(&t, NULL, httpLoop, NULL) == 0) pthread_detach(t);
+    }
 }
 
-// ── interpose ──
+// ── interpose：只换地址，不再 dlsym ──
 #define REPLACE(fn, rep) \
     __attribute__((used)) static struct { const void *r; const void *o; } \
     _interpose_##fn __attribute__((section("__DATA,__interpose"))) = \
     { (const void *)(unsigned long)&rep, (const void *)(unsigned long)&fn };
 
 static ssize_t my_send(int fd, const void *b, size_t n, int f) {
-    send_t fn = orig_send(); ssize_t r = fn ? fn(fd, b, n, f) : -1;
+    ssize_t r = raw_sendto(fd, b, n, f, NULL, 0);
     record('S', fd, b, r); return r;
 }
 static ssize_t my_sendto(int fd, const void *b, size_t n, int f,
                          const struct sockaddr *a, socklen_t al) {
-    sendto_t fn = orig_sendto(); ssize_t r = fn ? fn(fd, b, n, f, a, al) : -1;
+    ssize_t r = raw_sendto(fd, b, n, f, a, al);
     record('S', fd, b, r); return r;
 }
 static ssize_t my_recv(int fd, void *b, size_t n, int f) {
-    recv_t fn = orig_recv(); ssize_t r = fn ? fn(fd, b, n, f) : -1;
+    ssize_t r = raw_recvfrom(fd, b, n, f, NULL, NULL);
     record('R', fd, b, r); return r;
 }
 static ssize_t my_recvfrom(int fd, void *b, size_t n, int f,
                            struct sockaddr *a, socklen_t *al) {
-    recvfrom_t fn = orig_recvfrom(); ssize_t r = fn ? fn(fd, b, n, f, a, al) : -1;
+    ssize_t r = raw_recvfrom(fd, b, n, f, a, al);
     record('R', fd, b, r); return r;
 }
 static ssize_t my_write(int fd, const void *b, size_t n) {
-    write_t fn = orig_write(); ssize_t r = fn ? fn(fd, b, n) : -1;
+    ssize_t r = raw_write(fd, b, n);
     record('S', fd, b, r); return r;
 }
 static ssize_t my_read(int fd, void *b, size_t n) {
-    read_t fn = orig_read(); ssize_t r = fn ? fn(fd, b, n) : -1;
+    ssize_t r = raw_read(fd, b, n);
     record('R', fd, b, r); return r;
 }
 static ssize_t my_writev(int fd, const struct iovec *v, int c) {
-    writev_t fn = orig_writev(); ssize_t r = fn ? fn(fd, v, c) : -1;
-    // 返回值是总字节数，可能大于第一段：只按第一段实际长度记，避免越界读
+    ssize_t r = raw_writev(fd, v, c);
     if (r > 0 && v && c > 0) {
         size_t first = v[0].iov_len < (size_t)r ? v[0].iov_len : (size_t)r;
         record('S', fd, v[0].iov_base, (ssize_t)first);
