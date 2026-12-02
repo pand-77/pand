@@ -1,0 +1,36 @@
+name: build-dts-stub
+
+# 编一个空的 DeveloperToolsSupport，给 1.5 在 iOS 16 上过 dyld 那一关。
+on:
+  push:
+    paths:
+      - 'Sniff/stub.c'
+      - '.github/workflows/build-stub.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 编译空壳
+        run: |
+          mkdir -p Out
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun --sdk iphoneos clang -dynamiclib -arch arm64 \
+            -mios-version-min=16.0 -isysroot "$SDK" \
+            -install_name @executable_path/DeveloperToolsSupport.framework/DeveloperToolsSupport \
+            Sniff/stub.c -o Out/DeveloperToolsSupport
+          codesign -f -s - Out/DeveloperToolsSupport
+          lipo -info Out/DeveloperToolsSupport
+          ls -l Out/DeveloperToolsSupport
+
+      - name: 发 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dts-stub-${{ github.run_number }}
+          name: DTS 空壳 ${{ github.run_number }}
+          files: Out/DeveloperToolsSupport
