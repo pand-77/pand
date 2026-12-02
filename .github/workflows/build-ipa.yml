@@ -46,11 +46,9 @@ jobs:
           tar xzf /tmp/src.tgz -C s --strip-components=1
           echo "swift 文件数：$(find s/App -name '*.swift' | wc -l)"
 
-          # 只带补丁脚本；绝不全量覆盖 App/（CarPlayFrameTap.swift / PandaScreen.swift 是 9.1 旧实现，旧 API 对不上 1.0.6 core）
           mkdir -p s/Tools
           cp patch/Tools/patch_yilian.py s/Tools/patch_yilian.py
 
-          # 配件身份：tar 内已带三件套；若缺失则从 patch/identity 的 b64 还原
           mkdir -p s/App/BundledIdentity
           for f in certificate.p7b leaf.cer private.x963; do
             if [ ! -f "s/App/BundledIdentity/$f" ] && [ -f "patch/identity/$f.b64" ]; then
@@ -141,16 +139,16 @@ jobs:
           fi
           echo "release rc=$?"
 
-      - name: 诊断上报（总是执行，走 gh release，不依赖 git 分支）
+      - name: 收集诊断日志（总是执行，不依赖 git 分支）
         if: always()
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          set -uo pipefail
           R="diag-r${{ github.run_number }}"
           DIAG="$GITHUB_WORKSPACE/diag.log"
+          TAG="v10.0-r${{ github.run_number }}"
           {
             echo "run=${{ github.run_number }} job=${{ job.status }} source_ver=${{ steps.prepare.outputs.source_ver }}"
             echo "=== 时间线 ==="
@@ -189,11 +187,30 @@ jobs:
               fi
             fi
           } > "$DIAG"
+
+          {
+            echo "=== gh 兜底发布输出 ==="
+            if gh release view "$R" >/dev/null 2>&1; then
+              gh release edit "$R" --title "diag r${{ github.run_number }}" --notes "$(cat "$DIAG")"
+              gh release upload "$R" "$DIAG" --clobber
+            else
+              gh release create "$R" "$DIAG" --title "diag r${{ github.run_number }}" --notes "$(cat "$DIAG")"
+            fi
+            echo "gh diag rc=$?"
+          } 2>&1 | tee -a "$DIAG"
+
+          gh release upload "$TAG" "$DIAG" --clobber 2>&1 | tee -a "$DIAG" || true
           cat "$DIAG"
-          # 发布到独立 diag release；不做任何 git commit/push，避免 detached HEAD 失败与并发抢 main
-          if gh release view "$R" >/dev/null 2>&1; then
-            gh release edit "$R" --notes-file "$DIAG" || true
-            gh release upload "$R" "$DIAG" --clobber || true
-          else
-            gh release create "$R" "$DIAG" --title "diag r${{ github.run_number }}" --notes-file "$DIAG" || true
-          fi
+
+      - name: 发布诊断 release（softprops 主通道）
+        if: always()
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: diag-r${{ github.run_number }}
+          name: diag r${{ github.run_number }}
+          body_path: diag.log
+          files: diag.log
+          prerelease: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
