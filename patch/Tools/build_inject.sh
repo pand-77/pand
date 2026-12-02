@@ -57,8 +57,45 @@ patch_any('App/PandaSession.swift',
           'static var liveStyle: Int = 1',
           '默认封装改回风格 1（4 字节小端长度 + annex-B 整帧）')
 
-patch_any('Inject/PandaInject.swift', ['注入版 v9.5 已加载', '注入版 v9.8 已加载', '注入版 v9.9 已加载', '注入版 v9.10 已加载'], '注入版 v9.11 已加载', '注入版版本号')
-patch_any('Inject/PandaInject.swift', ['亿连 v9.5 ·', '亿连 v9.8 ·', '亿连 v9.9 ·', '亿连 v9.10 ·'], '亿连 v9.11 ·', '状态条版本号')
+patch_any('Inject/PandaInject.swift', ['注入版 v9.5 已加载', '注入版 v9.8 已加载', '注入版 v9.9 已加载', '注入版 v9.10 已加载', '注入版 v9.11 已加载'], '注入版 v9.12 已加载', '注入版版本号')
+patch_any('Inject/PandaInject.swift', ['亿连 v9.5 ·', '亿连 v9.8 ·', '亿连 v9.9 ·', '亿连 v9.10 ·', '亿连 v9.11 ·'], '亿连 v9.12 ·', '状态条版本号')
+
+# ── r46：把「问答」改回「推流」 ───────────────────────────────────────────
+# 真机 r45：车机连上 10710、发一次 0x0072，我们严格按一问一答只回了 1 帧，
+# 之后 617 毫秒整条 10922/10711/10710 被拆。1.0.5 自己的实现（PxcConnection.start /
+# TailingConnection.sendH264）与 1.5 都是「连上就按帧率持续写」，0x0072 只用来
+# 触发 forceKeyframe（onKeyframeRequest），不是「给一帧的许可证」。
+patch('Inject/PandaInject.swift',
+      'PandaSession.continuousPush = false',
+      'PandaSession.continuousPush = true',
+      '连续推流（对齐宿主：连上就按帧率写，0x0072 只触发关键帧）')
+
+# ── r46：媒体流首包补 8 字节流头 ─────────────────────────────────────────
+# 1.0.5 的 TailingProtocol.h264(_:includePrefix:)（0x100198050）在 includePrefix 为真时
+# 先塞 8 字节（Data(count: 8) 全零）再写 4 字节小端长度；TailingConnection.sendH264
+# （0x100185b9c）用 `includePrefix = 1 - [self+0x120]`，即**每条流只有第一包带**。
+# 车机若按「8 字节头 + u32 长度 + 载荷」解析，而我们从第一字节就是长度字段，
+# 它会把 annex-B 的 00 00 00 01 当成头、把 SPS 前 4 字节当成长度（≈6.7 亿），
+# 于是死等 → 约 614 毫秒读超时 → 拆会话。这与 r42(519ms)/r45(617ms) 完全吻合。
+patch('App/PandaSession.swift',
+      '    private var fpsCap = 30',
+      '    private var fpsCap = 30\n    /// 媒体流首包是否已经补过 8 字节流头（每条流一次）\n    private var mediaPrefixSent = false',
+      '新增首包流头标记')
+
+patch('App/PandaSession.swift',
+      '        guard packet.count <= 8 * 1024 * 1024 else { return }',
+      '        if !mediaPrefixSent {\n'
+      '            mediaPrefixSent = true\n'
+      '            packet = Data(repeating: 0, count: 8) + packet\n'
+      '            log("→ 首包补 8 字节流头（对齐宿主 TailingConnection.includePrefix）· 之后纯 4 字节长度")\n'
+      '        }\n'
+      '        guard packet.count <= 8 * 1024 * 1024 else { return }',
+      '首包补 8 字节流头')
+
+patch('App/PandaSession.swift',
+      '                videoKeyframeSent = false\n                videoPortWarned = false',
+      '                videoKeyframeSent = false\n                videoPortWarned = false\n                mediaPrefixSent = false',
+      '换数据口时流头重发')
 
 # 真机 07:41:00 那轮：注入启动后 12 秒等不到 CarPlay 像素就永久退回 ReplayKit，
 # 而 CarPlay 是用户点「本机 CarPlay」之后再 ~8 秒才出首帧（07:41:41 启动 → 07:41:49 首帧）。
