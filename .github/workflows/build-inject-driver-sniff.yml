@@ -21,6 +21,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: 环境探测
+        run: |
+          set +e
+          XSEL=$(xcode-select -p 2>&1 | head -1)
+          SDKP=$(xcrun --sdk iphoneos --show-sdk-path 2>&1 | head -1)
+          APPS=$(ls /Applications 2>/dev/null | tr '\n' ',' | cut -c1-260)
+          CLV=$(clang --version 2>&1 | head -1)
+          echo "::error title=env-probe::xsel=[$XSEL] | sdk=[$SDKP] | clang=[$CLV] | apps=[$APPS]"
+
       - name: 取壳（带缓存）
         id: shell
         uses: actions/cache@v4
@@ -38,46 +47,47 @@ jobs:
 
       - name: 解包
         run: |
-          set -eux
           rm -rf stage
-          unzip -q shell.ipa -d stage
+          unzip -q shell.ipa -d stage || echo "::error title=unzip-fail::unzip rc=$?"
           APP=stage/Payload/eDrive_ZhongXing.app
-          test -f "$APP/eDrive_ZhongXing"
-          test -f "$APP/Info.plist"
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist"
+          test -f "$APP/eDrive_ZhongXing" || echo "::error title=mainbin-missing::主程序不在 $APP"
+          test -f "$APP/Info.plist" || echo "::error title=plist-missing::Info.plist 缺失"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" || true
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist" || true
 
-      - name: 检查 SDK
+      - name: 定位 SDK
         run: |
-          xcode-select -p
-          xcrun --sdk iphoneos --show-sdk-path 2>&1 || echo "::error title=xcrun-no-ios-sdk::xcrun 取不到 iphoneos SDK"
-          SDK=$(xcrun --sdk iphoneos --show-sdk-path) || true
+          set +e
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path 2>/dev/null)
+          if [ ! -d "$SDK" ]; then
+            SDK=$(ls -d /Applications/Xcode*.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS*.sdk 2>/dev/null | sort -V | tail -1)
+          fi
           echo "SDK=[$SDK]"
-          test -d "$SDK" || echo "::error title=sdk-missing::SDK 目录不存在: $SDK"
-          clang --version
+          if [ -d "$SDK" ]; then
+            echo "SDKOK=$SDK" >> "$GITHUB_ENV"
+          else
+            echo "::error title=no-sdk::找不到 iPhoneOS SDK，候选=$(ls -d /Applications/Xcode*.app 2>/dev/null | tr '\n' ',')"
+            exit 1
+          fi
 
       - name: 编译 dylib
         run: |
-          set -ux
-          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          set +e
           clang -target arm64-apple-ios15.0 -dynamiclib -O2 \
             -install_name @executable_path/Frameworks/libYLsniff.dylib \
-            -isysroot "$SDK" \
+            -isysroot "$SDKOK" \
             -Wno-unused-parameter -Wno-unused-function \
             -o libYLsniff.dylib patch/driver/sniff.c 2>clang_err.txt
           RC=$?
           if [ $RC -ne 0 ]; then
-            echo "::error title=clang-failed-rc$RC::$(tail -8 clang_err.txt | tr '\n' '|' | cut -c1-900)"
-            echo '==== clang stderr ===='
+            echo "::error title=clang-rc$RC::$(tail -6 clang_err.txt | tr '\n' '|' | cut -c1-900)"
             cat clang_err.txt
-            exit $RC
+            exit 1
           fi
           ls -lh libYLsniff.dylib
           lipo -info libYLsniff.dylib
-          echo '=== 依赖 ==='
           otool -L libYLsniff.dylib
-          echo '=== interpose ==='
-          otool -l libYLsniff.dylib | grep -c '__interpose' || true
+          echo "interpose-sect=$(otool -l libYLsniff.dylib | grep -c __interpose)"
 
       - name: 注入
         run: |
@@ -87,7 +97,6 @@ jobs:
           cp libYLsniff.dylib "$APP/Frameworks/"
           codesign -f -s - "$APP/Frameworks/libYLsniff.dylib"
           python3 patch/driver/inject.py "$APP/eDrive_ZhongXing"
-          echo '=== load command ==='
           otool -L "$APP/eDrive_ZhongXing" | grep -i ylsniff || true
           rm -rf "$APP/_CodeSignature"
 
