@@ -308,7 +308,6 @@ static void YLReplyVideo(void) {
     if (gVideoFd < 0) return;
     NSData *f = nil;
     pthread_mutex_lock(&gLock); f = gPending; gPending = nil; pthread_mutex_unlock(&gLock);
-    if (!f.length) { pthread_mutex_lock(&gLock); f = gLast; pthread_mutex_unlock(&gLock); }
     if (f.length) {
         uint32_t n = (uint32_t)f.length;
         uint8_t h[4] = {(uint8_t)n, (uint8_t)(n >> 8), (uint8_t)(n >> 16), (uint8_t)(n >> 24)};
@@ -440,13 +439,19 @@ static void *YLEcpThread(void *arg) {
                 }
             }
             free(p);
-            uint16_t rt = (uint16_t)(type + 1);
-            uint8_t r[16] = {0};
-            r[0] = (uint8_t)(rt & 0xFF); r[1] = (uint8_t)(rt >> 8);
-            r[2] = (uint8_t)(seq & 0xFF); r[3] = (uint8_t)(seq >> 8);
-            r[4] = 0x10;
-            r[8] = (uint8_t)(seq & 0xFF); r[9] = (uint8_t)(seq >> 8);
-            YLWriteAll(c, r, 16);
+            if (type == 0x0060) {
+                const uint8_t t61[16] = {0x61, 0x00, 0x01, 0x00, 0x10, 0x00, 0x00, 0x00,
+                                         0x71, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00};
+                YLWriteAll(c, t61, 16);
+            } else {
+                uint16_t rt = (uint16_t)(type + 1);
+                uint8_t r[16] = {0};
+                r[0] = (uint8_t)(rt & 0xFF); r[1] = (uint8_t)(rt >> 8);
+                r[2] = (uint8_t)(seq & 0xFF); r[3] = (uint8_t)(seq >> 8);
+                r[4] = 0x10;
+                r[8] = (uint8_t)(seq & 0xFF); r[9] = (uint8_t)(seq >> 8);
+                YLWriteAll(c, r, 16);
+            }
         }
         NSLog(@"[熊猫] 10922 断开");
         close(c);
