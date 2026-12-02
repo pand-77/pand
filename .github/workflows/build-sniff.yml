@@ -1,7 +1,12 @@
 name: build-sniff
 
 # 只编抓包 dylib（不需要 ipa）：产物作为 Release 资产，用 TrollFools 注入到驾驶伴侣。
-on: push: paths: ['Sniff/SniffKit.m', '.github/workflows/build-sniff.yml']
+on:
+  push:
+    paths:
+      - 'Sniff/SniffKit.m'
+      - '.github/workflows/build-sniff.yml'
+  workflow_dispatch:
 
 jobs:
   build:
@@ -23,7 +28,8 @@ jobs:
           codesign -f -s - Out/libSniff.dylib
           lipo -info Out/libSniff.dylib
           ls -l Out/libSniff.dylib
-          otool -s __DATA __interpose Out/libSniff.dylib | head -5
+          echo '--- interpose 段 ---'
+          otool -l Out/libSniff.dylib | grep -A2 '__interpose' | head -12 || true
 
       - name: 发 Release
         uses: softprops/action-gh-release@v2
