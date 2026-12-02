@@ -21,25 +21,25 @@ import sys
 def patch(path, old, new, label):
     text = open(path, encoding='utf-8').read()
     if new in text and old not in text:
-        print("  ✓ %s（已是新版）" % label)
+        print("  OK %s（已是新版）" % label)
         return
     if old not in text:
-        sys.exit("  ✗ %s 找不到目标行：%s" % (label, old))
+        sys.exit("  FAIL %s 找不到目标行：%s" % (label, old))
     open(path, 'w', encoding='utf-8').write(text.replace(old, new))
-    print("  ✓ %s" % label)
+    print("  OK %s" % label)
 
 def patch_any(path, olds, new, label):
     """同一处历史上换过几次默认值：任一旧值命中都算，全部都没有才中止。"""
     text = open(path, encoding='utf-8').read()
     if new in text:
-        print("  ✓ %s（已是新版）" % label)
+        print("  OK %s（已是新版）" % label)
         return
     for old in olds:
         if old in text:
             open(path, 'w', encoding='utf-8').write(text.replace(old, new))
-            print("  ✓ %s" % label)
+            print("  OK %s" % label)
             return
-    sys.exit("  ✗ %s 找不到任何旧值：%s" % (label, " / ".join(olds)))
+    sys.exit("  FAIL %s 找不到任何旧值：%s" % (label, " / ".join(olds)))
 
 # 预热源的复用 key 里带了码率：预热时拿不到协商值用 4_000_000，起流时用协商的
 # 4_194_304，两者不等 → 起流时把已经跑起来的预热源拆掉重建，
@@ -60,43 +60,6 @@ patch_any('App/PandaSession.swift',
 patch_any('Inject/PandaInject.swift', ['注入版 v9.5 已加载', '注入版 v9.8 已加载', '注入版 v9.9 已加载', '注入版 v9.10 已加载', '注入版 v9.11 已加载'], '注入版 v9.12 已加载', '注入版版本号')
 patch_any('Inject/PandaInject.swift', ['亿连 v9.5 ·', '亿连 v9.8 ·', '亿连 v9.9 ·', '亿连 v9.10 ·', '亿连 v9.11 ·'], '亿连 v9.12 ·', '状态条版本号')
 
-# ── r46：把「问答」改回「推流」 ───────────────────────────────────────────
-# 真机 r45：车机连上 10710、发一次 0x0072，我们严格按一问一答只回了 1 帧，
-# 之后 617 毫秒整条 10922/10711/10710 被拆。1.0.5 自己的实现（PxcConnection.start /
-# TailingConnection.sendH264）与 1.5 都是「连上就按帧率持续写」，0x0072 只用来
-# 触发 forceKeyframe（onKeyframeRequest），不是「给一帧的许可证」。
-patch('Inject/PandaInject.swift',
-      'PandaSession.continuousPush = false',
-      'PandaSession.continuousPush = true',
-      '连续推流（对齐宿主：连上就按帧率写，0x0072 只触发关键帧）')
-
-# ── r46：媒体流首包补 8 字节流头 ─────────────────────────────────────────
-# 1.0.5 的 TailingProtocol.h264(_:includePrefix:)（0x100198050）在 includePrefix 为真时
-# 先塞 8 字节（Data(count: 8) 全零）再写 4 字节小端长度；TailingConnection.sendH264
-# （0x100185b9c）用 `includePrefix = 1 - [self+0x120]`，即**每条流只有第一包带**。
-# 车机若按「8 字节头 + u32 长度 + 载荷」解析，而我们从第一字节就是长度字段，
-# 它会把 annex-B 的 00 00 00 01 当成头、把 SPS 前 4 字节当成长度（≈6.7 亿），
-# 于是死等 → 约 614 毫秒读超时 → 拆会话。这与 r42(519ms)/r45(617ms) 完全吻合。
-patch('App/PandaSession.swift',
-      '    private var fpsCap = 30',
-      '    private var fpsCap = 30\n    /// 媒体流首包是否已经补过 8 字节流头（每条流一次）\n    private var mediaPrefixSent = false',
-      '新增首包流头标记')
-
-patch('App/PandaSession.swift',
-      '        guard packet.count <= 8 * 1024 * 1024 else { return }',
-      '        if !mediaPrefixSent {\n'
-      '            mediaPrefixSent = true\n'
-      '            packet = Data(repeating: 0, count: 8) + packet\n'
-      '            log("→ 首包补 8 字节流头（对齐宿主 TailingConnection.includePrefix）· 之后纯 4 字节长度")\n'
-      '        }\n'
-      '        guard packet.count <= 8 * 1024 * 1024 else { return }',
-      '首包补 8 字节流头')
-
-patch('App/PandaSession.swift',
-      '                videoKeyframeSent = false\n                videoPortWarned = false',
-      '                videoKeyframeSent = false\n                videoPortWarned = false\n                mediaPrefixSent = false',
-      '换数据口时流头重发')
-
 # 真机 07:41:00 那轮：注入启动后 12 秒等不到 CarPlay 像素就永久退回 ReplayKit，
 # 而 CarPlay 是用户点「本机 CarPlay」之后再 ~8 秒才出首帧（07:41:41 启动 → 07:41:49 首帧）。
 # 用户手慢一点就整个废掉，推给车机的是手机桌面镜像。窗口放到 60 秒。
@@ -113,16 +76,16 @@ patch('App/PandaScreen.swift',
 # 真机已经确认「风格 1 + 不轮换」才是对的，这里一次性改死，别让两处默认值互相打架。
 INJ = open('Inject/PandaInject.swift', encoding='utf-8').read()
 if 'enableMediaControlStart' in INJ:
-    print("  ✓ 注入开关（已是新版）")
+    print("  OK 注入开关（已是新版）")
 else:
     OLD_INJ = "        PandaSession.autoCycle = true\n"
     NEW_INJ = ("        PandaSession.autoCycle = false\n"
                "        PandaSession.liveStyle = 1\n"
                "        PandaSession.enableMediaControlStart = true\n")
     if OLD_INJ not in INJ:
-        sys.exit("  ✗ 注入入口找不到 autoCycle = true")
+        sys.exit("  FAIL 注入入口找不到 autoCycle = true")
     open('Inject/PandaInject.swift', 'w', encoding='utf-8').write(INJ.replace(OLD_INJ, NEW_INJ, 1))
-    print("  ✓ 注入入口：不轮换 · 风格 1 · 补发 0x20590")
+    print("  OK 注入入口：不轮换 · 风格 1 · 补发 0x20590")
 
 # r45：1.5 在协商阶段会主动发 ECP 0x00020590 + {"control":1}（0x1000055f4 构造、
 # 0x1000061c8 发送，紧跟 media_negotiation 埋点）。我们从来没发过这条，
@@ -158,17 +121,23 @@ NEW_START = ('log("★ 车机说数据开始（0x0070）· 已回 0x0071 · 先�
 
 text = open('App/PandaSession.swift', encoding='utf-8').read()
 if 'sendMediaControlStartPacket' in text:
-    print("  ✓ 投屏控制开始 0x20590（已是新版）")
+    print("  OK 投屏控制开始 0x20590（已是新版）")
 else:
     if MC_ANCHOR not in text:
-        sys.exit("  ✗ 找不到 MARK: - 监听 锚点")
+        sys.exit("  FAIL 找不到 MARK: - 监听 锚点")
     if OLD_START not in text:
-        sys.exit("  ✗ 找不到 0x0070 日志锚点")
+        sys.exit("  FAIL 找不到 0x0070 日志锚点")
     text = text.replace(MC_ANCHOR, MC_METHOD + MC_ANCHOR, 1)
     text = text.replace(OLD_START, NEW_START, 1)
     open('App/PandaSession.swift', 'w', encoding='utf-8').write(text)
-    print("  ✓ 注入 0x20590 发送逻辑")
+    print("  OK 注入 0x20590 发送逻辑")
 FIX
+
+# r51：按 2026-12-02 真机抓包统一调参
+#   r46 的两条假设（连续推流、首包 8 字节流头）已被 1591 轮一问一答实录推翻，
+#   这里不再插回去，改由 retune_r51.py 统一设成：一问一答 / 1024x496 / Main@3.1 /
+#   GOP 1.8s / 33fps / 无帧回 4 字节零包。任一处对不上就让它 exit 1。
+python3 Tools/retune_r51.py
 
 # 1) 唯一的 ObjC 文件：dylib 的构造函数，负责回调 Swift 入口
 xcrun --sdk iphoneos clang -c Inject/ctor.m \
