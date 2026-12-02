@@ -1,9 +1,10 @@
-// libYLsniff.dylib v4 —— 驾驶伴侣抓包器
-// 前两版失败的教训：
-//   v2: dlsym(RTLD_NEXT,"read") 在 iOS16 dyld4 上返回 interpose 后的自己 -> 自递归栈溢出
-//   v3: 手动解析 shared cache 的 LC_SYMTAB，symoff 是相对缓存起点的，base+symoff 越界 -> SIGSEGV
-// v4: 彻底不解析符号、不调 dlsym。原函数直接用 svc #0x80 发系统调用实现（read=3, write=4）。
-//     constructor 里只做 mkdir/open/write 三件事，没有任何指针运算。
+// libYLsniff.dylib v4 —— 驾驶伴侣 13.4.0 亿连抓包器（纯 C，无汇编、无符号解析、无 dlsym）
+//
+// 失败史（都记在这里，别再来一次）：
+//   v2: dlsym(RTLD_NEXT,"read") 在 iOS16 dyld4 下返回 interpose 后的 my_read -> 自递归栈溢出 SIGBUS
+//   v3: 手解析 shared cache 的 LC_SYMTAB，symoff 是相对缓存文件起点的，base+symoff 越界 -> SIGSEGV
+// v4: 原函数用 syscall(3/4) 直调内核（libsystem 的 syscall 入口，不在我们的 interpose 表里，
+//     所以绝不会回到自己），构造器只做 mkdir/open/syscall-write，没有任何指针运算。
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,18 +20,34 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 
-#if defined(__arm64__) || defined(__aarch64__)
-#define YL_HAVE_SVC 1
+// 不依赖 SDK 头对 syscall 的声明（可能与自写声明冲突），直接按符号名绑定：
+// Mach-O 里 "syscall" 的符号名是 _syscall，所以用 __asm__ 标签，一次绑定、永不冲突。
+#ifdef __APPLE__
+extern int yl_raw_syscall(int, ...) __asm__("_syscall");
+#define YL_NR_READ  3
+#define YL_NR_WRITE 4
 #else
-#define YL_HAVE_SVC 0
+#include <sys/syscall.h>
+extern long yl_raw_syscall(long, ...) __asm__("syscall");
+#define YL_NR_READ  SYS_read
+#define YL_NR_WRITE SYS_write
 #endif
 
-static __thread int t_in = 0;
+#ifdef __APPLE__
+#define YL_NOW_MS() (clock_gettime_nsec_np(CLOCK_MONOTONIC) / 1000000ULL)
+#else
+static unsigned long long yl_now_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (unsigned long long)ts.tv_sec * 1000ULL + (unsigned long long)ts.tv_nsec / 1000000ULL;
+}
+#define YL_NOW_MS() yl_now_ms()
+#endif
+
 static int g_out = -1;
 static unsigned long long g_bytes = 0, g_lines = 0, g_vid = 0, g_watch = 0;
 static int g_dir_ok = 0;
 static int g_beat_started = 0;
-static int g_svc_ok = 0;
 
 #define FDMAX 1024
 static signed char g_state[FDMAX];
@@ -48,44 +65,13 @@ static int want(int p) {
     }
 }
 
-// ---------- 裸系统调用 ----------
-#if YL_HAVE_SVC
-static inline long yl_svc3(long nr, long a, long b, long c) {
-    register long x0 __asm__("x0") = a;
-    register long x1 __asm__("x1") = b;
-    register long x2 __asm__("x2") = c;
-    register long x16 __asm__("x16") = nr;
-    long failed;
-    __asm__ volatile(
-        "svc #0x80\n\t"
-        "cset %w0, cs"
-        : "=r"(failed), "+r"(x0)
-        : "r"(x1), "r"(x2), "r"(x16)
-        : "memory", "cc");
-    if (failed) {
-        errno = (int)x0;
-        return -1;
-    }
-    return x0;
-}
-#endif
-
+// ---------- 原函数：直调内核，绕开 interpose ----------
 static ssize_t raw_read(int fd, void *buf, size_t n) {
-#if YL_HAVE_SVC
-    return (ssize_t)yl_svc3(3, fd, (long)buf, (long)n);
-#else
-    (void)fd; (void)buf; (void)n;
-    return -1;
-#endif
+    return (ssize_t)yl_raw_syscall((int)YL_NR_READ, fd, buf, n);
 }
 
 static ssize_t raw_write(int fd, const void *buf, size_t n) {
-#if YL_HAVE_SVC
-    return (ssize_t)yl_svc3(4, fd, (long)buf, (long)n);
-#else
-    (void)fd; (void)buf; (void)n;
-    return -1;
-#endif
+    return (ssize_t)yl_raw_syscall((int)YL_NR_WRITE, fd, buf, n);
 }
 
 // ---------- 落盘 ----------
@@ -111,8 +97,14 @@ static void ensure_out(void) {
 }
 
 static void emit(const char *s, size_t n) {
-    if (g_out < 0) return;
-    raw_write(g_out, s, n);
+    if (g_out < 0 || s == NULL || n == 0) return;
+    size_t off = 0;
+    while (off < n) {
+        ssize_t w = raw_write(g_out, s + off, n - off);
+        if (w > 0) { off += (size_t)w; continue; }
+        if (w < 0 && errno == EINTR) continue;
+        break;
+    }
 }
 
 static void probe(int fd) {
@@ -121,9 +113,11 @@ static void probe(int fd) {
     struct sockaddr_in a;
     socklen_t l = sizeof(a);
     int lp = -1, rp = -1;
+    memset(&a, 0, sizeof(a));
     if (getsockname(fd, (struct sockaddr *)&a, &l) == 0 && a.sin_family == AF_INET)
         lp = ntohs(a.sin_port);
     l = sizeof(a);
+    memset(&a, 0, sizeof(a));
     if (getpeername(fd, (struct sockaddr *)&a, &l) == 0 && a.sin_family == AF_INET)
         rp = ntohs(a.sin_port);
     g_lp[fd] = lp;
@@ -140,48 +134,43 @@ static void probe(int fd) {
 }
 
 static void record(int fd, int dir, const void *buf, size_t len) {
-    if (len == 0 || t_in) return;
-    if (fd < 0 || fd >= FDMAX || buf == NULL) return;
+    if (len == 0 || buf == NULL) return;
+    if (fd < 0 || fd >= FDMAX) return;
     if (!g_state[fd]) probe(fd);
     if (g_state[fd] != 1) return;
     if (g_bytes > (192ull << 20)) return;
-
-    t_in = 1;
 
     int lp = g_lp[fd], rp = g_rp[fd];
     size_t show = len;
     if (lp == 10710 || rp == 10710) {
         g_vid++;
-        if (g_vid > 5) show = len < 96 ? len : 96;
+        if (g_vid > 5) show = len < 96 ? len : 96;   // 只留前 5 帧全文，之后留帧头
     }
-    if (show > 8192) show = 8192;
+    if (show > 65536) show = 65536;
 
     char pre[160];
     int k = snprintf(pre, sizeof(pre), "+%llu %d>%d %s n=%zu ",
-                     (unsigned long long)(clock_gettime_nsec_np(CLOCK_MONOTONIC) / 1000000ULL),
+                     (unsigned long long)YL_NOW_MS(),
                      lp, rp, dir ? "TX" : "RX", len);
     if (k < 0) k = 0;
     if (k > (int)sizeof(pre) - 1) k = (int)sizeof(pre) - 1;
 
     char *line = (char *)malloc(show * 2 + 256);
-    if (line) {
-        memcpy(line, pre, (size_t)k);
-        static const char H[] = "0123456789ABCDEF";
-        const unsigned char *b = (const unsigned char *)buf;
-        char *w = line + k;
-        for (size_t i = 0; i < show; i++) {
-            *w++ = H[b[i] >> 4];
-            *w++ = H[b[i] & 0x0F];
-        }
-        if (show < len) { memcpy(w, "...", 3); w += 3; }
-        *w++ = '\n';
-        emit(line, (size_t)(w - line));
-        g_bytes += len;
-        g_lines++;
-        free(line);
+    if (!line) return;
+    memcpy(line, pre, (size_t)k);
+    static const char H[] = "0123456789ABCDEF";
+    const unsigned char *b = (const unsigned char *)buf;
+    char *w = line + k;
+    for (size_t i = 0; i < show; i++) {
+        *w++ = H[b[i] >> 4];
+        *w++ = H[b[i] & 0x0F];
     }
-
-    t_in = 0;
+    if (show < len) { memcpy(w, "...", 3); w += 3; }
+    *w++ = '\n';
+    emit(line, (size_t)(w - line));
+    g_bytes += (unsigned long long)len;
+    g_lines++;
+    free(line);
 }
 
 static void *beat(void *arg) {
@@ -189,23 +178,21 @@ static void *beat(void *arg) {
     for (;;) {
         sleep(5);
         if (g_out < 0) continue;
-        if (t_in == 0) {
-            t_in = 1;
-            char b[200];
-            int k = snprintf(b, sizeof(b), "BEAT watch=%llu lines=%llu bytes=%llu dir=%d\n",
-                             g_watch, g_lines, g_bytes, g_dir_ok);
-            if (k > 0) emit(b, (size_t)k);
-            t_in = 0;
-        }
+        char b[200];
+        int k = snprintf(b, sizeof(b), "BEAT watch=%llu lines=%llu bytes=%llu dir=%d\n",
+                         g_watch, g_lines, g_bytes, g_dir_ok);
+        if (k > 0) emit(b, (size_t)k);
     }
     return NULL;
 }
 
 static void start_beat(void) {
     if (g_beat_started) return;
-    g_beat_started = 1;
     pthread_t t;
-    if (pthread_create(&t, NULL, beat, NULL) == 0) pthread_detach(t);
+    if (pthread_create(&t, NULL, beat, NULL) == 0) {
+        g_beat_started = 1;
+        pthread_detach(t);
+    }
 }
 
 // ---------- 拦截入口 ----------
@@ -221,6 +208,9 @@ static ssize_t my_write(int fd, const void *buf, size_t n) {
     return raw_write(fd, buf, n);
 }
 
+#ifdef YL_TEST
+#define YL_INTERPOSE(repl, orig) static int _yl_ip_##orig = 0;
+#else
 #define YL_INTERPOSE(repl, orig)                                              \
     __attribute__((used)) static struct {                                     \
         const void *replacement;                                              \
@@ -228,19 +218,19 @@ static ssize_t my_write(int fd, const void *buf, size_t n) {
     } _yl_ip_##orig __attribute__((section("__DATA,__interpose"))) = {        \
         (const void *)(uintptr_t) & repl, (const void *)(uintptr_t) & orig    \
     };
+#endif
 
 YL_INTERPOSE(my_read, read)
 YL_INTERPOSE(my_write, write)
 
 __attribute__((constructor))
 static void yl_init(void) {
-    g_svc_ok = YL_HAVE_SVC;
     ensure_out();
     if (g_out >= 0) {
         char b[256];
         int k = snprintf(b, sizeof(b),
-                         "===== libYLsniff v4 启动 pid=%d dir=%d mode=%s =====\n",
-                         (int)getpid(), g_dir_ok, g_svc_ok ? "svc" : "no-svc");
+                         "===== libYLsniff v4 启动 pid=%d dir=%d mode=syscall%d/%d =====\n",
+                         (int)getpid(), g_dir_ok, (int)YL_NR_READ, (int)YL_NR_WRITE);
         if (k > 0) emit(b, (size_t)k);
     }
 }
