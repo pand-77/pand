@@ -18,167 +18,182 @@ jobs:
   build:
     runs-on: macos-15-intel
     timeout-minutes: 60
+    outputs:
+      source_ver: ${{ steps.prepare.outputs.source_ver }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: 选包解压
+      - name: 准备远程源码
+        id: prepare
         run: |
-          set -e
-          if [ -f patch/SOURCE_URL ]; then
-            URL=$(tr -d '\r\n ' < patch/SOURCE_URL)
-            echo "远程源码：$URL"
-            curl -L --retry 3 --retry-delay 2 -o /tmp/src.tgz "$URL"
-            ls -lh /tmp/src.tgz
-            rm -rf s && mkdir -p s
-            tar xzf /tmp/src.tgz -C s --strip-components=1
-            echo "SOURCE_VER=10.0" >> "$GITHUB_ENV"
-            echo "INJECT=0" >> "$GITHUB_ENV"
-            echo "REMOTE=1" >> "$GITHUB_ENV"
-            echo "包型：CarWithin 1.0.6 + 亿连输出（远程源码）"
-            echo "swift 文件数：$(find s/App -name '*.swift' | wc -l)"
-          else
-            BEST=""; BESTV=""
-            for f in $(find . -name '*.zip' -size +1M 2>/dev/null); do
-              V=$(unzip -p "$f" VERSION 2>/dev/null | tr -d '\r\n ')
-              case "$V" in ''|*[!0-9.]*) continue;; esac
-              if [ -z "$BESTV" ] || [ "$(printf '%s\n%s\n' "$BESTV" "$V" | sort -V | tail -1)" = "$V" ]; then
-                BEST="$f"; BESTV="$V"
-              fi
-            done
-            if [ -z "$BEST" ]; then
-              echo "::error::仓库里没有带 VERSION 的源码包"
-              exit 1
-            fi
-            echo "选中：$BEST（版本 $BESTV）"
-            echo "SOURCE_VER=$BESTV" >> "$GITHUB_ENV"
-            rm -rf s && mkdir -p s && unzip -q -o "$BEST" -d s
-            if ls s/Inject/base/*.ipa >/dev/null 2>&1; then
-              echo "包型：注入版（基于 1.0.5 基底）"
-              echo "INJECT=1" >> "$GITHUB_ENV"
-              echo "基底：$(ls -lh s/Inject/base/*.ipa | awk '{print $5, $9}')"
-            else
-              echo "包型：自建 App"
-              echo "INJECT=0" >> "$GITHUB_ENV"
-              echo "PandaSession.swift $(wc -c < s/App/PandaSession.swift) 字节"
-            fi
+          set -euo pipefail
+          TL="$GITHUB_WORKSPACE/.ci-timeline.txt"
+          echo "$(date -u +%H:%M:%S) prepare:start" >> "$TL"
+          if [ ! -f patch/SOURCE_URL ]; then
+            echo "::error::patch/SOURCE_URL 不存在，远程源码路线无法启动"
+            exit 1
           fi
-          if [ -d patch ]; then
-            echo "应用 patch/ 覆盖："
-            find patch -type f | sed 's/^/  /'
-            cp -R patch/. s/
+          URL=$(tr -d '\r\n ' < patch/SOURCE_URL)
+          echo "远程源码：$URL"
+          curl -L --retry 3 --retry-delay 2 -f -o /tmp/src.tgz "$URL"
+          ls -lh /tmp/src.tgz
+          SZ=$(stat -f%z /tmp/src.tgz)
+          if [ "$SZ" -lt 1000000 ]; then
+            echo "::error::源码包过小（$SZ 字节），下载异常"
+            exit 1
           fi
+          rm -rf s && mkdir -p s
+          tar xzf /tmp/src.tgz -C s --strip-components=1
+          echo "swift 文件数：$(find s/App -name '*.swift' | wc -l)"
 
-      - name: 还原配件身份
-        if: env.REMOTE == '1'
-        run: |
+          # 只带补丁脚本；绝不全量覆盖 App/（CarPlayFrameTap.swift / PandaScreen.swift 是 9.1 旧实现，旧 API 对不上 1.0.6 core）
+          mkdir -p s/Tools
+          cp patch/Tools/patch_yilian.py s/Tools/patch_yilian.py
+
+          # 配件身份：tar 内已带三件套；若缺失则从 patch/identity 的 b64 还原
           mkdir -p s/App/BundledIdentity
           for f in certificate.p7b leaf.cer private.x963; do
-            if [ -f "s/identity/$f.b64" ]; then
-              base64 -d "s/identity/$f.b64" > "s/App/BundledIdentity/$f"
-              echo "$f $(wc -c < "s/App/BundledIdentity/$f") bytes"
+            if [ ! -f "s/App/BundledIdentity/$f" ] && [ -f "patch/identity/$f.b64" ]; then
+              base64 -d "patch/identity/$f.b64" > "s/App/BundledIdentity/$f"
             fi
           done
           ls -l s/App/BundledIdentity
 
-      - name: 亿连补丁
-        if: env.REMOTE == '1'
-        run: |
           cd s && python3 Tools/patch_yilian.py
-          grep -n yilian App/NativeReceiver.swift
+          echo "NativeReceiver 内 yilian 引用：$(grep -c yilian App/NativeReceiver.swift || true)"
+          echo "source_ver=10.0" >> "$GITHUB_OUTPUT"
+          echo "$(date -u +%H:%M:%S) prepare:done" >> "$TL"
 
-      - name: 参数重调（r51）
-        if: env.INJECT != '1' && env.REMOTE != '1'
+      - name: 生成工程并编译（自建 App）
         run: |
-          cd s && python3 Tools/retune_r51.py
-
-      - name: 编译（注入版）
-        if: env.INJECT == '1'
-        run: |
-          set -o pipefail
+          set -uo pipefail
+          TL="$GITHUB_WORKSPACE/.ci-timeline.txt"
+          echo "$(date -u +%H:%M:%S) build:start" >> "$TL"
           cd s
-          bash Tools/build_inject.sh 2>&1 | tee b.log
-          rc=$?
-          if [ "$rc" -ne 0 ]; then
-            grep -aE "error:" b.log | head -12 | while IFS= read -r l; do echo "::error::$l"; done
-            exit "$rc"
-          fi
-          ls -lh Out
+          set -e
+          python3 Tools/generate_project.py > g.log 2>&1 || {
+            echo "::error::generate_project.py 失败"
+            cat g.log
+            exit 1
+          }
+          echo "pbxproj YilianOutput 引用：$(grep -c YilianOutput TDSCarKit.xcodeproj/project.pbxproj || true)"
+          echo "pbxproj BundledIdentity 引用：$(grep -c BundledIdentity TDSCarKit.xcodeproj/project.pbxproj || true)"
+          ls TDSCarKit.xcodeproj/xcshareddata/xcschemes/
 
-      - name: 编译（自建 App）
-        if: env.INJECT != '1'
-        run: |
-          set -o pipefail
-          cd s
-          python3 Tools/generate_project.py > g.log 2>&1 || { tail -20 g.log; exit 1; }
-          echo "YilianOutput refs: $(grep -c YilianOutput TDSCarKit.xcodeproj/project.pbxproj)"
           set +e
           xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit -configuration Release \
-            -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             PRODUCT_BUNDLE_IDENTIFIER=com.hanlinzhou.SameDeviceCarPlayPoC \
             -derivedDataPath build/x > b.log 2>&1
           rc=$?
           set -e
+          echo "$(date -u +%H:%M:%S) build:xcodebuild rc=$rc" >> "$TL"
           tail -12 b.log
           if [ "$rc" -ne 0 ]; then
-            grep -aE "error:" b.log | head -10 | while IFS= read -r l; do echo "::error::$l; done 2>/dev/null || true; done
+            echo "===== error: 行 ====="
+            grep -aE "error:" b.log | head -40 | while IFS= read -r l; do echo "::error::$l"; done
+            echo "===== The following build commands failed ====="
+            awk '/The following build commands failed/{f=1} f' b.log | head -30
             exit 1
           fi
+
           APP=$(find build/x/Build/Products -maxdepth 3 -name '*.app' | head -1)
           echo "APP=$APP"
-          mkdir -p Payload Out
+          if [ -z "$APP" ]; then
+            echo "::error::未找到 .app 产物"
+            exit 1
+          fi
+          BID=$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist" 2>/dev/null || true)
+          echo "产物 bundle id：$BID"
+          if [ -d "$APP/_CodeSignature" ]; then
+            echo "::error::产物带 _CodeSignature，不是未签名包"
+            exit 1
+          fi
+          rm -rf Payload Out && mkdir -p Payload Out
           cp -R "$APP" Payload/
           zip -qry "Out/XiaoXiongMao.ipa" Payload
           ls -lh Out
+          echo "$(date -u +%H:%M:%S) build:done" >> "$TL"
 
-      - name: 传 artifact
+      - name: 上传 artifact
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: ipa
           path: s/Out/XiaoXiongMao.ipa
 
-      - name: 发 release
+      - name: 发布 release
         if: success()
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          set +e
-          TAG="v${{ env.SOURCE_VER }}-r${{ github.run_number }}"
+          set -uo pipefail
+          TAG="v10.0-r${{ github.run_number }}"
+          echo "TAG=$TAG"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "s/Out/XiaoXiongMao.ipa" --clobber
           else
             gh release create "$TAG" "s/Out/XiaoXiongMao.ipa" \
-              --title "小熊猫 ${{ env.SOURCE_VER }} · r${{ github.run_number }}" \
-              --notes "源码版本 ${{ env.SOURCE_VER }}，未签名 ipa，用巨魔安装。"
+              --title "小熊猫 10.0 · r${{ github.run_number }}" \
+              --notes "CarWithin 1.0.6 + 亿连输出，未签名 ipa，bundle id com.hanlinzhou.SameDeviceCarPlayPoC，巨魔安装。"
           fi
           echo "release rc=$?"
 
-      - name: 诊断上报（总是执行）
+      - name: 诊断上报（总是执行，走 gh release，不依赖 git 分支）
         if: always()
         continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
+          set -uo pipefail
+          R="diag-r${{ github.run_number }}"
+          DIAG="$GITHUB_WORKSPACE/diag.log"
           {
-            echo "run=${{ github.run_number }} job=${{ job.status }} ver=${{ env.SOURCE_VER }} inject=${{ env.INJECT }} remote=${{ env.REMOTE }}"
-            echo "--- s 目录"
+            echo "run=${{ github.run_number }} job=${{ job.status }} source_ver=${{ steps.prepare.outputs.source_ver }}"
+            echo "=== 时间线 ==="
+            cat "$GITHUB_WORKSPACE/.ci-timeline.txt" 2>/dev/null || echo "(无时间线)"
+            echo "=== s 目录 ==="
             ls -la s 2>&1 | head -20
-            echo "--- swift 数"
+            echo "=== swift 数 ==="
             find s/App -name '*.swift' 2>/dev/null | wc -l
-            echo "--- 身份文件"
+            echo "=== 身份文件 ==="
             ls -l s/App/BundledIdentity 2>&1
-            echo "--- b.log 错误"
-            grep -aE "error:|BUILD FAILED|The following build commands failed" s/b.log 2>/dev/null | head -30
-            echo "--- b.log 尾部"
+            echo "=== pbxproj 引用 ==="
+            echo "YilianOutput: $(grep -c YilianOutput s/TDSCarKit.xcodeproj/project.pbxproj 2>/dev/null || echo NA)"
+            echo "BundledIdentity: $(grep -c BundledIdentity s/TDSCarKit.xcodeproj/project.pbxproj 2>/dev/null || echo NA)"
+            echo "scheme: $(ls s/TDSCarKit.xcodeproj/xcshareddata/xcschemes/ 2>&1)"
+            echo "=== generate_project.py 是否存在 / g.log 尾部 ==="
+            ls -l s/Tools/generate_project.py 2>&1
+            tail -20 s/g.log 2>&1
+            echo "=== b.log 全部 error: 行 ==="
+            grep -aE "error:" s/b.log 2>/dev/null | head -40
+            echo "=== The following build commands failed 段 ==="
+            awk '/The following build commands failed/{f=1} f' s/b.log 2>/dev/null | head -30
+            echo "=== b.log 最后 40 行 ==="
             tail -40 s/b.log 2>/dev/null
-            echo "--- g.log 尾部"
-            tail -20 s/g.log 2>/dev/null
-            echo "--- Out"
+            echo "=== Out 列表 ==="
             ls -lh s/Out 2>&1
-          } > diag.log
-          cat diag.log
-          git config user.name "build-bot"
-          git config user.email "build-bot@users.noreply.github.com"
-          git add -f diag.log
-          git commit -q -m "diag r${{ github.run_number }} [skip ci]" || true
-          git pull --rebase -q || true
-          git push -q || git push -q --force-with-lease || true
+            echo "=== 产物 Info.plist 关键字段 ==="
+            APP=$(find s/build/x/Build/Products -maxdepth 3 -name '*.app' 2>/dev/null | head -1)
+            echo "APP=${APP:-NA}"
+            if [ -n "${APP:-}" ]; then
+              plutil -extract CFBundleIdentifier raw "$APP/Info.plist" 2>&1
+              plutil -extract CFBundleShortVersionString raw "$APP/Info.plist" 2>&1
+              if [ -d "$APP/_CodeSignature" ]; then
+                echo "_CodeSignature 存在（已签名）"
+              else
+                echo "_CodeSignature 不存在（未签名）"
+              fi
+            fi
+          } > "$DIAG"
+          cat "$DIAG"
+          # 发布到独立 diag release；不做任何 git commit/push，避免 detached HEAD 失败与并发抢 main
+          if gh release view "$R" >/dev/null 2>&1; then
+            gh release edit "$R" --notes-file "$DIAG" || true
+            gh release upload "$R" "$DIAG" --clobber || true
+          else
+            gh release create "$R" "$DIAG" --title "diag r${{ github.run_number }}" --notes-file "$DIAG" || true
+          fi
