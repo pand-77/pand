@@ -23,40 +23,68 @@ jobs:
       - name: 选包解压
         run: |
           set -e
-          BEST=""; BESTV=""
-          for f in $(find . -name '*.zip' -size +1M 2>/dev/null); do
-            V=$(unzip -p "$f" VERSION 2>/dev/null | tr -d '\r\n ')
-            case "$V" in ''|*[!0-9.]*) continue;; esac
-            if [ -z "$BESTV" ] || [ "$(printf '%s\n%s\n' "$BESTV" "$V" | sort -V | tail -1)" = "$V" ]; then
-              BEST="$f"; BESTV="$V"
+          if [ -f patch/SOURCE_URL ]; then
+            URL=$(tr -d '\r\n ' < patch/SOURCE_URL)
+            echo "远程源码：$URL"
+            curl -L --retry 3 --retry-delay 2 -o /tmp/src.tgz "$URL"
+            rm -rf s && mkdir -p s
+            tar xzf /tmp/src.tgz -C s --strip-components=1
+            echo "SOURCE_VER=10.0" >> "$GITHUB_ENV"
+            echo "INJECT=0" >> "$GITHUB_ENV"
+            echo "REMOTE=1" >> "$GITHUB_ENV"
+            echo "包型：CarWithin 1.0.6 + 亿连输出（远程源码）"
+            find s/App -name '*.swift' | wc -l
+          else
+            BEST=""; BESTV=""
+            for f in $(find . -name '*.zip' -size +1M 2>/dev/null); do
+              V=$(unzip -p "$f" VERSION 2>/dev/null | tr -d '\r\n ')
+              case "$V" in ''|*[!0-9.]*) continue;; esac
+              if [ -z "$BESTV" ] || [ "$(printf '%s\n%s\n' "$BESTV" "$V" | sort -V | tail -1)" = "$V" ]; then
+                BEST="$f"; BESTV="$V"
+              fi
+            done
+            if [ -z "$BEST" ]; then
+              echo "::error::仓库里没有带 VERSION 的源码包"
+              exit 1
             fi
-          done
-          if [ -z "$BEST" ]; then
-            echo "::error::仓库里没有带 VERSION 的源码包"
-            exit 1
+            echo "选中：$BEST（版本 $BESTV）"
+            echo "SOURCE_VER=$BESTV" >> "$GITHUB_ENV"
+            rm -rf s && mkdir -p s && unzip -q -o "$BEST" -d s
+            if ls s/Inject/base/*.ipa >/dev/null 2>&1; then
+              echo "包型：注入版（基于 1.0.5 基底）"
+              echo "INJECT=1" >> "$GITHUB_ENV"
+              echo "基底：$(ls -lh s/Inject/base/*.ipa | awk '{print $5, $9}')"
+            else
+              echo "包型：自建 App"
+              echo "INJECT=0" >> "$GITHUB_ENV"
+              echo "PandaSession.swift $(wc -c < s/App/PandaSession.swift) 字节"
+            fi
           fi
-          echo "选中：$BEST（版本 $BESTV）"
-          echo "SOURCE_VER=$BESTV" >> "$GITHUB_ENV"
-          rm -rf s && mkdir -p s && unzip -q -o "$BEST" -d s
-          # 仓库里的 patch/ 目录用来覆盖包内文件：改一行脚本不用重传几 MB 的 zip
           if [ -d patch ]; then
             echo "应用 patch/ 覆盖："
             find patch -type f | sed 's/^/  /'
             cp -R patch/. s/
           fi
-          # 两种包：带 Inject/base 的是「注入版」（亿连挂进 1.0.5），不带的是老的自建 App。
-          if ls s/Inject/base/*.ipa >/dev/null 2>&1; then
-            echo "包型：注入版（基于 1.0.5 基底）"
-            echo "INJECT=1" >> "$GITHUB_ENV"
-            echo "基底：$(ls -lh s/Inject/base/*.ipa | awk '{print $5, $9}')"
-          else
-            echo "包型：自建 App"
-            echo "INJECT=0" >> "$GITHUB_ENV"
-            echo "PandaSession.swift $(wc -c < s/App/PandaSession.swift) 字节"
-          fi
+
+      - name: 还原配件身份
+        if: env.REMOTE == '1'
+        run: |
+          mkdir -p s/App/BundledIdentity
+          for f in certificate.p7b leaf.cer private.x963; do
+            if [ -f "s/identity/$f.b64" ]; then
+              base64 -d "s/identity/$f.b64" > "s/App/BundledIdentity/$f"
+              echo "$f $(wc -c < "s/App/BundledIdentity/$f") bytes"
+            fi
+          done
+
+      - name: 亿连补丁
+        if: env.REMOTE == '1'
+        run: |
+          cd s && python3 Tools/patch_yilian.py
+          grep -n yilian App/NativeReceiver.swift
 
       - name: 参数重调（r51）
-        if: env.INJECT != '1'
+        if: env.INJECT != '1' && env.REMOTE != '1'
         run: |
           cd s && python3 Tools/retune_r51.py
 
@@ -79,9 +107,11 @@ jobs:
           set -o pipefail
           cd s
           python3 Tools/generate_project.py > g.log 2>&1 || { tail -20 g.log; exit 1; }
+          echo "YilianOutput refs: $(grep -c YilianOutput TDSCarKit.xcodeproj/project.pbxproj)"
           set +e
           xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit -configuration Release \
             -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            PRODUCT_BUNDLE_IDENTIFIER=com.hanlinzhou.SameDeviceCarPlayPoC \
             -derivedDataPath build/x > b.log 2>&1
           rc=$?
           set -e
@@ -137,12 +167,12 @@ jobs:
         continue-on-error: true
         run: |
           {
-            echo "FAILED run=${{ github.run_number }} ver=${{ env.SOURCE_VER }} inject=${{ env.INJECT }}"
+            echo "FAILED run=${{ github.run_number }} ver=${{ env.SOURCE_VER }} inject=${{ env.INJECT }} remote=${{ env.REMOTE }}"
             echo "--- 编译错误:"
             grep -aE "error:" s/b.log 2>/dev/null | head -40
             echo "--- 编译尾部:"
             tail -40 s/b.log 2>/dev/null
-            echo "--- 参数重调/生成日志:"
+            echo "--- 生成日志:"
             tail -20 s/g.log 2>/dev/null
           } > rel.log
           tail -60 rel.log
