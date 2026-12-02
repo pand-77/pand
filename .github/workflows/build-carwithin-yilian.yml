@@ -1,0 +1,54 @@
+name: build-carwithin-yilian
+on:
+  push:
+    paths:
+      - '.github/workflows/build-carwithin-yilian.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch source
+        run: |
+          curl -L --retry 3 --retry-delay 2 -o src.tar.gz "https://aka.doubaocdn.com/s/oPLhiVbYlG"
+          ls -lh src.tar.gz
+          tar xzf src.tar.gz
+          ls CarWithin-1.0.6-source/App/YilianOutput.swift
+
+      - name: Generate Xcode project
+        run: |
+          cd CarWithin-1.0.6-source
+          python3 Tools/generate_project.py
+          echo "YilianOutput refs: $(grep -c YilianOutput TDSCarKit.xcodeproj/project.pbxproj)"
+          echo "BundledIdentity refs: $(grep -c BundledIdentity TDSCarKit.xcodeproj/project.pbxproj)"
+
+      - name: Build unsigned
+        run: |
+          cd CarWithin-1.0.6-source
+          set -o pipefail
+          xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit \
+            -configuration Release -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            PRODUCT_BUNDLE_IDENTIFIER=com.hanlinzhou.SameDeviceCarPlayPoC \
+            -derivedDataPath build/source 2>&1 | tail -120
+
+      - name: Package ipa
+        run: |
+          cd CarWithin-1.0.6-source
+          APP=$(find build/source/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          echo "app=$APP"
+          test -n "$APP"
+          rm -rf out && mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          cd out && zip -qry ../CarWithin-Yilian.ipa Payload
+          cd .. && ls -lh CarWithin-Yilian.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CarWithin-Yilian
+          path: CarWithin-1.0.6-source/CarWithin-Yilian.ipa
+          if-no-files-found: error
