@@ -41,7 +41,9 @@
 #endif
 
 #define HEAD_BYTES 64
-#define MAX_BYTES  (48u * 1024u * 1024u)
+// 整帧落盘后体积会涨很多（一帧 40KB → 十六进制 120KB），48MB 撑不到两分钟。
+// 抬到 256MB：按 4Mbps 实测码率算，够录六分钟以上；手机存储也扛得住。
+#define MAX_BYTES  (256u * 1024u * 1024u)
 
 static pthread_mutex_t gLock = PTHREAD_MUTEX_INITIALIZER;
 static FILE *gFile = NULL;
@@ -83,7 +85,7 @@ static int isSocket(int fd) {
 static void endpoints(int fd, char *out, size_t n) {
     struct sockaddr_in6 p6; socklen_t l6 = sizeof(p6);
     struct sockaddr_in  p4; socklen_t l4 = sizeof(p4);
-    char peer[64] = "?", local[64] = "?";
+    char peer[64] = "?"; char local[64] = "?";
     if (getpeername(fd, (struct sockaddr *)&p6, &l6) == 0 && p6.sin6_family == AF_INET6) {
         char ip[INET6_ADDRSTRLEN] = "?";
         inet_ntop(AF_INET6, &p6.sin6_addr, ip, sizeof(ip));
@@ -110,11 +112,28 @@ static void record(char dir, int fd, const void *buf, ssize_t len) {
     char ep[160]; endpoints(fd, ep, sizeof(ep));
     if (strncmp(ep, "9799>", 5) == 0) return;   // 别把导出通道自己记进去
 
+    // 只把「手机→车机、10710 视频口」的包整帧落盘，其余仍只留前 64 字节。
+    // 抓包行里 10710 是本地端口（手机 listen 10710，车机来连），所以前缀判定是 "10710>";
+    // 再加 dir=='S'，避免把车机那 8 字节的 0x0072 请求也整条存进来。
+    int videoFull = (dir == 'S') && (strncmp(ep, "10710>", 6) == 0);
     const unsigned char *p = (const unsigned char *)buf;
-    size_t head = (size_t)len < HEAD_BYTES ? (size_t)len : HEAD_BYTES;
-    char hex[HEAD_BYTES * 3 + 4]; size_t k = 0;
-    for (size_t i = 0; i < head; i++) k += (size_t)snprintf(hex + k, sizeof(hex) - k, "%02X ", p[i]);
-    hex[k < sizeof(hex) ? k : sizeof(hex) - 1] = 0;
+    size_t cap = videoFull ? (size_t)len : (size_t)HEAD_BYTES;
+    if (cap > 131072) cap = 131072;          // 单包上限 128KB，防异常长度把内存吃穿
+    size_t head = (size_t)len < cap ? (size_t)len : cap;
+    size_t hcap = head * 3 + 4;
+    char *hex = (char *)malloc(hcap);
+    if (!hex) return;
+    size_t k = 0;
+    // 查表代替 snprintf：整帧落盘后一帧四万字节，逐字节调 snprintf 会拖慢宿主，
+    // 推流一卡就漏帧，抓到的反而不是真实节奏。
+    static const char HEX[] = "0123456789ABCDEF";
+    for (size_t i = 0; i < head; i++) {
+        unsigned char b = p[i];
+        hex[k++] = HEX[b >> 4];
+        hex[k++] = HEX[b & 0x0F];
+        hex[k++] = ' ';
+    }
+    hex[k] = 0;
 
     gInRecord = 1;
     pthread_mutex_lock(&gLock);
@@ -143,6 +162,7 @@ static void record(char dir, int fd, const void *buf, ssize_t len) {
         if (n > 0) gWritten += (unsigned long)n;
         fflush(gFile);
     }
+    free(hex);
     pthread_mutex_unlock(&gLock);
     gInRecord = 0;
 }
@@ -164,15 +184,10 @@ static void *httpLoop(void *arg) {
         char req[1024];
         raw_read(c, req, sizeof(req) - 1);   // 只丢弃请求头
         pthread_mutex_lock(&gLock);
-        long total = 0; char *body = NULL;
+        long total = 0;
         FILE *f = gPath[0] ? fopen(gPath, "r") : NULL;
         if (f) {
             fseek(f, 0, SEEK_END); total = ftell(f); fseek(f, 0, SEEK_SET);
-            if (total > 0 && total < 64 * 1024 * 1024) {
-                body = malloc((size_t)total);
-                if (body) { size_t rd = fread(body, 1, (size_t)total, f); total = (long)rd; }
-            }
-            fclose(f);
         }
         pthread_mutex_unlock(&gLock);
         char hdr[256];
@@ -181,7 +196,22 @@ static void *httpLoop(void *arg) {
             "Content-Disposition: attachment; filename=sniff.txt\r\nContent-Length: %ld\r\n"
             "Connection: close\r\n\r\n", total);
         raw_write(c, hdr, (size_t)hl);
-        if (body) { raw_write(c, body, (size_t)total); free(body); }
+        // 分块发，别整体 malloc：整帧落盘后文件能到几百 MB，
+        // 一次性吃进内存会被系统杀掉，而且旧代码超过 64MB 就发空。
+        if (f) {
+            static char buf[65536];
+            size_t rd;
+            while ((rd = fread(buf, 1, sizeof(buf), f)) > 0) {
+                size_t off = 0;
+                while (off < rd) {
+                    ssize_t w = raw_write(c, buf + off, rd - off);
+                    if (w <= 0) break;          // 对端断开就别再空转
+                    off += (size_t)w;
+                }
+                if (off < rd) break;
+            }
+            fclose(f);
+        }
         close(c);
     }
     return NULL;
