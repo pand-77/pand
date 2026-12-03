@@ -1,4 +1,6 @@
 extern int yl_raw_syscall(int, ...) __asm__("_syscall");
+extern volatile int gYLMediaFd;
+extern volatile int gYLShellSent;
 #pragma mark - PXC 端口窥探（只观察，不改行为）
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -92,6 +94,7 @@ static void YLPk(const void *buf, size_t n, int fd, const char *dir) {
     if (gYLPkIn || !n || !buf) return;
     int p = YLPkFdPort(fd);
     if (p <= 0) return;
+    if (p == 10921 && dir[0] == 'T') gYLShellSent = 1;
     if (gYLPkTotal > 2000) return;
     gYLPkTotal++;
     gYLPkIn = 1;
@@ -207,6 +210,10 @@ static int my_pk_accept(int fd, struct sockaddr *a, socklen_t *l) {
     if (r >= 0 && YLPkWant(p)) {
         if (r < YLPK_FDMAX) gYLPkPort[r] = (int16_t)p;
         NSLog(@"[PXC] accept :%d → fd %d", p, r);
+        if (p == 10921) {
+            gYLMediaFd = r;
+            NSLog(@"[媒体] 10921 已接管 fd=%d", r);
+        }
     }
     return r;
 }
