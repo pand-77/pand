@@ -34,6 +34,11 @@ must('#import <math.h>',
 # 1b) 日志 + 进程内环形缓冲（界面日志面板用）
 must('#import <sys/select.h>', '#import <sys/select.h>\n' + part('log.c.txt'), 'file-log')
 
+# 1c) 端口窥探：壳内 PxcConnection 的裸 socket 流量记录（只读观察）
+must('#define NSLog(fmt, ...) YLNSLog(fmt, ##__VA_ARGS__)',
+     '#define NSLog(fmt, ...) YLNSLog(fmt, ##__VA_ARGS__)\n' + part('peek.c.txt'),
+     'socket-peek')
+
 # 2) 10922 握手：0x0000 / 0x0010 两个真机应答分支
 must(r'''            } else {
                 uint16_t rt = (uint16_t)(type + 1);''',
@@ -41,12 +46,12 @@ must(r'''            } else {
                 const uint8_t t01[16] = {0x01, 0x00, 0x01, 0x00, 0x10, 0x00, 0x00, 0x00,
                                          0x11, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00};
                 YLWriteAll(c, t01, 16);
-                NSLog(@"[熊猫] 10922 hello \u2192 0x01");
+                NSLog(@"[熊猫] 10922 hello → 0x01");
             } else if (type == 0x0010) {
                 const uint8_t t20[16] = {0x20, 0x00, 0x00, 0x70, 0x10, 0x00, 0x00, 0x00,
                                          0x30, 0x00, 0x00, 0x70, 0x00, 0x00, 0x00, 0x00};
                 YLWriteAll(c, t20, 16);
-                NSLog(@"[熊猫] 10922 HU %uB \u2192 0x20", rest);
+                NSLog(@"[熊猫] 10922 HU %uB → 0x20", rest);
             } else {
                 uint16_t rt = (uint16_t)(type + 1);''',
      'handshake')
@@ -78,7 +83,7 @@ must('''    pthread_create(&t, NULL, YLVideoThread, NULL);
     pthread_create(&t, NULL, YLEcpThread, NULL);''',
      '''    (void)t;  /* 观察模式：不启动手搓线程，端口全部留给壳内 PxcConnection */
     NSLog(@"[观察] 手搓线程已关闭：视频/协商/注册均未启动");
-    NSLog(@"[观察] 操作：设置里输出方式选「春风 5 寸」，仪表 IP 留空或填车机网关，再启动");''',
+    NSLog(@"[观察] 操作：输出方式选「春风 6.2 寸」，仪表 IP 留空，车机先点开投屏入口，再启动");''',
      'start-observe')
 
 # 5) 状态条 + 日志面板
