@@ -36,6 +36,7 @@ jobs:
           set -eux
           python3 patch/inject/apply_proto_patch.py
           cat patch/inject/parts/media.c.txt >> patch/inject/libYilian.m
+          cat patch/inject/parts/elink.c.txt >> patch/inject/libYilian.m
           git --no-pager diff --stat
 
       - name: 编 dylib
@@ -59,7 +60,7 @@ jobs:
           set -x
           if [ -f libYilian.dylib ]; then
             TAG="dylib-r${{ github.run_number }}"
-            gh release create "$TAG" libYilian.dylib --title "libYilian r${{ github.run_number }}" --notes "r33：媒体旁路（VT 编码帧直推 10921）" || true
+            gh release create "$TAG" libYilian.dylib --title "libYilian r${{ github.run_number }}" --notes "r34：亿连 10711/10710 推送壳编码帧" || true
           else
             echo "无 dylib，跳过"
           fi
@@ -99,7 +100,7 @@ jobs:
         run: |
           set -x
           TAG="xiongmao-r${{ github.run_number }}"
-          gh release create "$TAG" YilianInject.ipa --title "熊猫 1.0.5 壳 + 亿连 · r${{ github.run_number }}" --notes "r33：媒体旁路，壳 VT 编码帧直推 10921" || true
+          gh release create "$TAG" YilianInject.ipa --title "熊猫 1.0.5 壳 + 亿连 · r${{ github.run_number }}" --notes "r34：亿连 10711/10710 推送壳编码帧" || true
           gh release list | head -3
 
       - name: 诊断（不碰 git）
