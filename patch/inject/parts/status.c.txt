@@ -6,6 +6,7 @@ static UIButton *gYLLogToggle = nil;
 static UIButton *gYLLogCopy = nil;
 static UIButton *gYLLogExport = nil;
 static BOOL gYLLogCollapsed = NO;
+static NSString *gYLLastText = nil;
 
 static void YLLogPanelRefresh(void) {
     if (!gYLLogView) return;
@@ -17,6 +18,8 @@ static void YLLogPanelRefresh(void) {
     NSUInteger n = arr.count, from = n > 40 ? n - 40 : 0;
     NSMutableString *t = [NSMutableString string];
     for (NSUInteger i = from; i < n; i++) [t appendFormat:@"%@\n", arr[i]];
+    if (gYLLastText && [gYLLastText isEqualToString:t]) return;
+    gYLLastText = [t copy];
     gYLLogView.text = t;
     [gYLLogView scrollRangeToVisible:NSMakeRange(t.length ? t.length - 1 : 0, 1)];
 }
