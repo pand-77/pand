@@ -1,3 +1,8 @@
+extern int yl_raw_syscall(int, ...) __asm__("_syscall");
+#pragma mark - PXC 端口窥探（只观察，不改行为）
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 #include <pthread.h>
 #include <fcntl.h>
 #ifndef SYS_open
@@ -63,7 +68,7 @@ static int YLPkFdPort(int fd) {
     int lp = YLPkPortOf(fd, 0), rp = YLPkPortOf(fd, 1);
     return YLPkWant(lp) ? lp : (YLPkWant(rp) ? rp : 0);
 }
-static void YLPkRaw(int fd, const void *b, size_t n, int p, const char *dir) {
+static void YLPkRaw(const void *b, size_t n, int p, const char *dir) {
     /* 控制/媒体通道的原始字节落一份，方便整包分析 */
     if (p != 10922 && p != 10921) return;
     int f = (int)yl_raw_syscall(SYS_open,
@@ -90,7 +95,7 @@ static void YLPk(const void *buf, size_t n, int fd, const char *dir) {
     if (gYLPkTotal > 2000) return;
     gYLPkTotal++;
     gYLPkIn = 1;
-    YLPkRaw(fd, buf, n, p, dir);
+    YLPkRaw(buf, n, p, dir);
     const uint8_t *t = (const uint8_t *)buf;
     if (t[0] == '<' || t[0] == '{') {
         /* plist / JSON：直接按原文打，协议字段一眼能读 */
