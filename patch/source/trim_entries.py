@@ -25,12 +25,12 @@ rep('static let menuOrder: [Self] = [.browser, .carLife, .airPlay, .ninebot43, .
     'static let menuOrder: [Self] = [.cfmoto62, .cfmoto5]',
     '输出方式列表')
 
-# 2) 输出设置页：不再按模式分支，固定春风
+# 2) 输出设置页：不再按模式分支，固定春风（说明文案用原版全文）
 start = s.index('    fileprivate func headUnitPage() -> SettingsPageController {')
 end = s.index('    private func airPlayOutputSections() -> [SettingsSection] {')
 s = s[:start] + '''    fileprivate func headUnitPage() -> SettingsPageController {
         page(CWL("输出设置")) { [unowned self] in
-            [SettingsSection(headUnitOutput.selectedTitle, footer: "iPhone 加入春风仪表 Wi-Fi 并开启仪表投屏，TCP 10920/10921/10922，探测 10930。留空 IP 时尝试同网段 .1，失败请填写实际仪表 IP。", [
+            [SettingsSection(headUnitOutput.selectedTitle, footer: "iPhone 加入仪表 Wi-Fi，在「当前输出」选择对应春风尺寸，开启仪表投屏，再启动 CarPlay。仪表地址在「输出设置」填写；留空会尝试同网段 .1，它不一定是真实网关，连接失败时填写实际仪表 IP。春风使用独立 PXC 会话（TCP 10920/10921/10922，10930 探测），画面尺寸按仪表协商并对齐。声音和操作留在 iPhone 或其蓝牙设备。维护者暂无春风仪表，本版连接、出画和后台行为仍需对应设备实测。", [
                 .field(CWL("仪表 IP 地址"), cfmotoAddressField, placeholder: "留空尝试 .1"),
                 .note(cfmotoStatus)
             ])]
@@ -45,7 +45,7 @@ start = s.index('        let browserIcon = UIImageView(image: UIImage(systemName
 tail = '        stack.addArrangedSubview(airPlayCard)\n'
 end = s.index(tail) + len(tail)
 s = s[:start] + '''        configureConnectionCard(cfmotoCard, title: "春风仪表连接", symbol: "scooter", color: .systemBlue,
-            instructions: "让 iPhone 加入春风仪表 Wi-Fi，打开仪表投屏后启动 CarPlay。PXC 协议 TCP 10920/10921/10922，探测 10930，仪表回连后逐帧拉画面。", status: cfmotoCardStatus)
+            instructions: "iPhone 加入仪表 Wi-Fi，在「当前输出」选择对应春风尺寸，开启仪表投屏，再启动 CarPlay。仪表地址在「输出设置」填写。", status: cfmotoCardStatus)
         let cfmotoSettings = UIButton(type: .system)
         cfmotoSettings.configuration = .tinted()
         cfmotoSettings.configuration?.title = CWL("连接设置")
