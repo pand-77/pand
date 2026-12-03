@@ -13,8 +13,10 @@ static size_t gElPendingLen = 0;
 static uint8_t *gElLast = NULL;
 static size_t gElLastLen = 0;
 static int gElNeedKey = 1;
-static int gElSent = 0;
-static int gElEmpty = 0;
+int gElSent = 0;
+int gElEmpty = 0;
+int gElUp = 0;
+int gElNegoUp = 0;
 static int gElStarted = 0;
 
 /* 抓包实测的 10711 协商应答与 0x40 回执 */
@@ -98,6 +100,7 @@ static void yl_tune(int fd) {
 static void *YLElinkVideoLoop(void *arg) {
     int fd = (int)(intptr_t)arg;
     yl_tune(fd);
+    gElUp = 1;
     NSLog(@"[亿连] 车机连入 10710（视频）");
     struct timeval tv;
     tv.tv_sec = 0;
@@ -120,6 +123,7 @@ static void *YLElinkVideoLoop(void *arg) {
             break;
         }
     }
+    gElUp = 0;
     NSLog(@"[亿连] 10710 断开（已推 %d 帧 / 空包 %d）", gElSent, gElEmpty);
     close(fd);
     return NULL;
@@ -128,6 +132,7 @@ static void *YLElinkVideoLoop(void *arg) {
 static void *YLElinkNegoLoop(void *arg) {
     int fd = (int)(intptr_t)arg;
     yl_tune(fd);
+    gElNegoUp = 1;
     NSLog(@"[亿连] 车机连入 10711（协商）");
     uint8_t buf[4096];
     size_t have = 0;
@@ -155,6 +160,7 @@ static void *YLElinkNegoLoop(void *arg) {
         }
         if (have >= sizeof(buf)) have = 0;
     }
+    gElNegoUp = 0;
     NSLog(@"[亿连] 10711 断开");
     close(fd);
     return NULL;

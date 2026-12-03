@@ -1,0 +1,8 @@
+#pragma mark - interpose 宏（media 用它接 VTCompressionSessionCreate）
+#define YLPK_IP(repl, orig)                                                   \
+    __attribute__((used)) static struct {                                     \
+        const void *r;                                                        \
+        const void *o;                                                        \
+    } _ylpkip_##orig __attribute__((section("__DATA,__interpose"))) = {       \
+        (const void *)(uintptr_t)&repl, (const void *)(uintptr_t)&orig        \
+    };

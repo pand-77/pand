@@ -2,11 +2,6 @@
 
 static UILabel *gYLStatus = nil;
 static UITextView *gYLLogView = nil;
-static UIButton *gYLLogToggle = nil;
-static UIButton *gYLLogCopy = nil;
-static UIButton *gYLLogExport = nil;
-static BOOL gYLLogCollapsed = NO;
-static NSString *gYLLastText = nil;
 
 static void YLLogPanelRefresh(void) {
     if (!gYLLogView) return;
@@ -18,43 +13,8 @@ static void YLLogPanelRefresh(void) {
     NSUInteger n = arr.count, from = n > 40 ? n - 40 : 0;
     NSMutableString *t = [NSMutableString string];
     for (NSUInteger i = from; i < n; i++) [t appendFormat:@"%@\n", arr[i]];
-    if (gYLLastText && [gYLLastText isEqualToString:t]) return;
-    gYLLastText = [t copy];
     gYLLogView.text = t;
     [gYLLogView scrollRangeToVisible:NSMakeRange(t.length ? t.length - 1 : 0, 1)];
-}
-
-static void YLLogExport(UIButton *sender) {
-    NSArray *arr = nil;
-    pthread_mutex_lock(&gYLLogLock);
-    arr = gYLLogBuf ? [gYLLogBuf copy] : nil;
-    pthread_mutex_unlock(&gYLLogLock);
-    NSString *body = arr.count ? [arr componentsJoinedByString:@"\n"] : @"(空)";
-    NSString *dir = @"/var/mobile/Media/PandaLog";
-    [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
-    NSString *path = [dir stringByAppendingPathComponent:@"panda-export.log"];
-    BOOL ok = [body writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
-    if (!ok) {
-        path = [NSTemporaryDirectory() stringByAppendingPathComponent:@"panda-export.log"];
-        ok = [body writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
-    }
-    if (!ok) {
-        NSLog(@"[导出] 写文件失败");
-        return;
-    }
-    NSLog(@"[导出] 已写 %@（%lu 字节）", path, (unsigned long)body.length);
-    UIWindow *win = sender.window ?: UIApplication.sharedApplication.keyWindow;
-    UIViewController *root = win.rootViewController;
-    while (root.presentedViewController) root = root.presentedViewController;
-    if (!root) return;
-    UIActivityViewController *vc =
-        [[UIActivityViewController alloc] initWithActivityItems:@[[NSURL fileURLWithPath:path]]
-                                          applicationActivities:nil];
-    if (vc.popoverPresentationController) {
-        vc.popoverPresentationController.sourceView = sender;
-        vc.popoverPresentationController.sourceRect = sender.bounds;
-    }
-    [root presentViewController:vc animated:YES completion:nil];
 }
 
 static void YLStatusRefresh(void) {
@@ -80,12 +40,10 @@ static void YLStatusRefresh(void) {
         gYLStatus.userInteractionEnabled = NO;
         [win addSubview:gYLStatus];
     }
-    CGFloat wh = win.bounds.size.height;
-    CGFloat ww = win.bounds.size.width;
-    CGFloat panelH = gYLLogCollapsed ? 26.0 : 148.0;
-    CGRect panelF = CGRectMake(10, wh - 114 - panelH, ww - 20, panelH);
     if (!gYLLogView) {
-        gYLLogView = [[UITextView alloc] initWithFrame:panelF];
+        CGFloat wh = win.bounds.size.height;
+        gYLLogView = [[UITextView alloc] initWithFrame:CGRectMake(10, wh - 96 - 166,
+                                                                  win.bounds.size.width - 20, 148)];
         gYLLogView.editable = NO;
         gYLLogView.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.60];
         gYLLogView.textColor = [UIColor colorWithWhite:1.0 alpha:0.92];
@@ -93,56 +51,12 @@ static void YLStatusRefresh(void) {
         gYLLogView.layer.cornerRadius = 6;
         gYLLogView.clipsToBounds = YES;
         gYLLogView.userInteractionEnabled = YES;
-        gYLLogView.textContainerInset = UIEdgeInsetsMake(22, 2, 2, 2);
         [win addSubview:gYLLogView];
-
-        UIFont *bf = [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
-
-        gYLLogToggle = [UIButton buttonWithType:UIButtonTypeSystem];
-        gYLLogToggle.titleLabel.font = bf;
-        [gYLLogToggle setTitle:@"收起" forState:UIControlStateNormal];
-        [gYLLogToggle addAction:[UIAction actionWithHandler:^(UIAction *a) {
-            gYLLogCollapsed = !gYLLogCollapsed;
-            [gYLLogToggle setTitle:gYLLogCollapsed ? @"展开" : @"收起" forState:UIControlStateNormal];
-            YLStatusRefresh();
-        }] forControlEvents:UIControlEventTouchUpInside];
-        [win addSubview:gYLLogToggle];
-
-        gYLLogCopy = [UIButton buttonWithType:UIButtonTypeSystem];
-        gYLLogCopy.titleLabel.font = bf;
-        [gYLLogCopy setTitle:@"复制" forState:UIControlStateNormal];
-        [gYLLogCopy addAction:[UIAction actionWithHandler:^(UIAction *a) {
-            NSArray *arr = nil;
-            pthread_mutex_lock(&gYLLogLock);
-            arr = gYLLogBuf ? [gYLLogBuf copy] : nil;
-            pthread_mutex_unlock(&gYLLogLock);
-            UIPasteboard.generalPasteboard.string = arr.count ? [arr componentsJoinedByString:@"\n"] : @"";
-            [gYLLogCopy setTitle:@"已复制" forState:UIControlStateNormal];
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)),
-                           dispatch_get_main_queue(), ^{
-                [gYLLogCopy setTitle:@"复制" forState:UIControlStateNormal];
-            });
-        }] forControlEvents:UIControlEventTouchUpInside];
-        [win addSubview:gYLLogCopy];
-
-        gYLLogExport = [UIButton buttonWithType:UIButtonTypeSystem];
-        gYLLogExport.titleLabel.font = bf;
-        [gYLLogExport setTitle:@"导出" forState:UIControlStateNormal];
-        [gYLLogExport addAction:[UIAction actionWithHandler:^(UIAction *a) {
-            YLLogExport((UIButton *)a.sender);
-        }] forControlEvents:UIControlEventTouchUpInside];
-        [win addSubview:gYLLogExport];
     }
-    gYLLogView.frame = panelF;
-    CGFloat bw = 46.0, gap = 2.0;
-    CGFloat bx = panelF.origin.x + panelF.size.width - bw * 3 - gap * 3 - 2;
-    gYLLogExport.frame = CGRectMake(bx, panelF.origin.y + 2, bw, 24);
-    gYLLogCopy.frame = CGRectMake(bx + bw + gap, panelF.origin.y + 2, bw, 24);
-    gYLLogToggle.frame = CGRectMake(bx + (bw + gap) * 2, panelF.origin.y + 2, bw, 24);
-    gYLStatus.text = [NSString stringWithFormat:@"10710 %@ 推%llu\n10922 %@收%lluB | 10930 %@收%lluB",
-                      gVideoFd >= 0 ? @"已连" : @"监听", gSentFrames,
-                      gEcpFd >= 0 ? @"已连" : @"监听", gEcpRx,
-                      gRegHit ? (gRegConn ? @"已连" : @"断开") : @"未命中", gRegRx];
+    extern int gElSent, gElEmpty, gElUp, gElNegoUp;
+    gYLStatus.text = [NSString stringWithFormat:@"亿连 · 10710 %@ 推 %d 帧\n10711 %@ · 空包 %d",
+                      gElUp ? @"已连" : @"监听", gElSent,
+                      gElNegoUp ? @"已连" : @"监听", gElEmpty];
     YLLogPanelRefresh();
 }
 
