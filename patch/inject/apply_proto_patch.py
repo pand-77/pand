@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """把驾驶伴侣 13.4.0 的真机协议补进 1.0.5 壳的注入层：
-1) 10930 注册（包名 com.carbit.edrive.neutral），让车机知道手机 IP
+1) 10930 注册（包名 com.carbit.edrive.neutral），让车机知道手机 IP；长连接 + 主动 hello
 2) 10922 握手修正：0x0000→0x0001、0x0010→0x0020（真机实测回包）
+3) UDP 发现取证：监听常见端口，只收不发
+4) 屏幕状态条，真机不翻文件也能看到卡在哪一层
 每一步替换都断言命中且唯一，命中异常直接退出，不产出包。
 """
 import sys
@@ -30,7 +32,7 @@ LOG = r'''#import <sys/time.h>
 #import <net/route.h>
 #import <sys/sysctl.h>
 
-#pragma mark - 文件日志（NSLog 双写，r11）
+#pragma mark - 文件日志（NSLog 双写）
 
 static pthread_mutex_t gYLLogLock = PTHREAD_MUTEX_INITIALIZER;
 static FILE *gYLLogFp = NULL;
@@ -51,7 +53,7 @@ static void YLLogOpenLocked(void) {
         gYLLogFp = fopen(p.UTF8String, "a");
     }
     if (gYLLogFp) {
-        fprintf(gYLLogFp, "\n===== r11 启动 pid=%d =====\n", (int)getpid());
+        fprintf(gYLLogFp, "\n===== r12 启动 pid=%d =====\n", (int)getpid());
         fflush(gYLLogFp);
     }
 }
@@ -103,7 +105,7 @@ must(r'''            } else {
                 uint16_t rt = (uint16_t)(type + 1);''',
      'handshake')
 
-# 3) 注册线程，插在 YLEcpThread 之前
+# 3) 注册线程 + UDP 取证线程，插在 YLEcpThread 之前
 REG = r'''#pragma mark - 10930 注册
 
 static NSString *YLWiFiIP(void) {
@@ -262,14 +264,91 @@ static void *YLRegisterThread(void *arg) {
     return NULL;
 }
 
+#pragma mark - UDP 发现取证（只收不发）
+
+static const uint16_t kYLUdpPorts[] = {10920, 10921, 10922, 10930, 10710, 10711, 10712,
+                                       9888, 9999, 5000, 6000, 8000, 8080, 37000, 45000, 52000};
+#define YLUDP_N ((int)(sizeof(kYLUdpPorts) / sizeof(kYLUdpPorts[0])))
+
+static void YLHexDump(const char *tag, const uint8_t *b, ssize_t n) {
+    char hex[3 * 96 + 1];
+    int k = 0;
+    ssize_t lim = n > 96 ? 96 : n;
+    for (ssize_t i = 0; i < lim; i++) {
+        k += snprintf(hex + k, sizeof(hex) - k, "%02x", b[i]);
+    }
+    hex[k] = 0;
+    char asc[97];
+    int j = 0;
+    for (ssize_t i = 0; i < lim; i++) {
+        asc[j++] = (b[i] >= 0x20 && b[i] < 0x7f) ? (char)b[i] : '.';
+    }
+    asc[j] = 0;
+    NSLog(@"[UDP] %s %ldB %s | %s", tag, (long)n, hex, asc);
+}
+
+static void *YLUdpThread(void *arg) {
+    int fds[YLUDP_N];
+    int nf = 0;
+    for (int i = 0; i < YLUDP_N; i++) {
+        int s = socket(AF_INET, SOCK_DGRAM, 0);
+        if (s < 0) continue;
+        int one = 1;
+        setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+        setsockopt(s, SOL_SOCKET, SO_BROADCAST, &one, sizeof(one));
+        int rcv = 1 << 20;
+        setsockopt(s, SOL_SOCKET, SO_RCVBUF, &rcv, sizeof(rcv));
+        struct sockaddr_in a;
+        memset(&a, 0, sizeof(a));
+        a.sin_family = AF_INET;
+        a.sin_port = htons(kYLUdpPorts[i]);
+        a.sin_addr.s_addr = INADDR_ANY;
+        if (bind(s, (struct sockaddr *)&a, sizeof(a)) < 0) {
+            close(s);
+            continue;
+        }
+        fds[nf++] = s;
+    }
+    NSLog(@"[熊猫] UDP 监听启动，%d/%d 个端口", nf, YLUDP_N);
+    if (nf == 0) return NULL;
+    for (;;) {
+        fd_set rs;
+        FD_ZERO(&rs);
+        int mx = 0;
+        for (int i = 0; i < nf; i++) {
+            FD_SET(fds[i], &rs);
+            if (fds[i] > mx) mx = fds[i];
+        }
+        struct timeval tv;
+        tv.tv_sec = 2;
+        tv.tv_usec = 0;
+        if (select(mx + 1, &rs, NULL, NULL, &tv) <= 0) continue;
+        for (int i = 0; i < nf; i++) {
+            if (!FD_ISSET(fds[i], &rs)) continue;
+            uint8_t buf[1500];
+            struct sockaddr_in from;
+            socklen_t fl = sizeof(from);
+            ssize_t got = recvfrom(fds[i], buf, sizeof(buf), 0, (struct sockaddr *)&from, &fl);
+            if (got <= 0) continue;
+            char ip[INET_ADDRSTRLEN] = {0};
+            inet_ntop(AF_INET, &from.sin_addr, ip, sizeof(ip));
+            char tag[72];
+            snprintf(tag, sizeof(tag), "%u<-%s:%u", kYLUdpPorts[i], ip, ntohs(from.sin_port));
+            YLHexDump(tag, buf, got);
+        }
+    }
+    return NULL;
+}
+
 static void *YLEcpThread(void *arg) {'''
 
 must('static void *YLEcpThread(void *arg) {', REG, 'register-thread')
 
-# 4) 启动注册线程
+# 4) 启动注册线程 + UDP 取证线程
 must('    pthread_create(&t, NULL, YLEcpThread, NULL);',
      '    pthread_create(&t, NULL, YLEcpThread, NULL);\n'
-     '    pthread_create(&t, NULL, YLRegisterThread, NULL);',
+     '    pthread_create(&t, NULL, YLRegisterThread, NULL);\n'
+     '    pthread_create(&t, NULL, YLUdpThread, NULL);',
      'start-register')
 
 # 5) 屏幕状态条
