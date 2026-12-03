@@ -30,6 +30,13 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' w/Payload/TDSCarKit.app/Info.plist
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' w/Payload/TDSCarKit.app/Info.plist
 
+      - name: 打协议补丁
+        run: |
+          set -eux
+          python3 patch/inject/apply_proto_patch.py
+          git --no-pager diff --stat
+          git --no-pager diff patch/inject/libYilian.m | head -100
+
       - name: 编 dylib
         run: |
           set -eux
@@ -41,7 +48,7 @@ jobs:
           lipo -info libYilian.dylib
           ls -lh libYilian.dylib
 
-      - name: 注入打包
+      - name: 注入打包（原地替换）
         run: |
           set -eux
           python3 -m pip install --quiet --break-system-packages lief || python3 -m pip install --quiet --user lief
@@ -49,8 +56,18 @@ jobs:
           mkdir -p w/Payload/TDSCarKit.app/Frameworks
           cp libYilian.dylib w/Payload/TDSCarKit.app/Frameworks/
           codesign -f -s - w/Payload/TDSCarKit.app/Frameworks/libYilian.dylib
-          otool -L w/Payload/TDSCarKit.app/TDSCarKit | head -12
-          cd w && zip -qry ../YilianInject.ipa Payload && cd ..
+          otool -L w/Payload/TDSCarKit.app/TDSCarKit | head -14
+          BASE_ENTRIES=$(unzip -l base.ipa | tail -1 | awk '{print $2}')
+          echo "base 条目数 $BASE_ENTRIES"
+          cp base.ipa YilianInject.ipa
+          ( cd w && zip -X -q -u ../YilianInject.ipa "Payload/TDSCarKit.app/TDSCarKit" "Payload/TDSCarKit.app/Frameworks/libYilian.dylib" )
+          NEW_ENTRIES=$(unzip -l YilianInject.ipa | tail -1 | awk '{print $2}')
+          echo "新包条目数 $NEW_ENTRIES（应 = base+1）"
+          test "$NEW_ENTRIES" -eq $((BASE_ENTRIES + 1))
+          CJK=$(unzip -l YilianInject.ipa | grep -c "12" || true)
+          echo "中文资源行数 $CJK"
+          unzip -l YilianInject.ipa | grep "libYilian.dylib"
+          unzip -t YilianInject.ipa | tail -2
           ls -lh YilianInject.ipa
 
       - name: 发布
@@ -61,7 +78,7 @@ jobs:
         run: |
           set -x
           TAG="xiongmao-r${{ github.run_number }}"
-          gh release create "$TAG" YilianInject.ipa --title "熊猫 1.0.5 壳 + 亿连 · r${{ github.run_number }}" --notes "base ios16_CarWithin.ipa 1.0.5，注入 libYilian：10710/10711/10922" || true
+          gh release create "$TAG" YilianInject.ipa --title "熊猫 1.0.5 壳 + 亿连 · r${{ github.run_number }}" --notes "base ios16_CarWithin.ipa 1.0.5，注入 libYilian：10930 注册 + 10922 握手 + 10710 视频" || true
           gh release list | head -3
 
       - name: 诊断（不碰 git）
