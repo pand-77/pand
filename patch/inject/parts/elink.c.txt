@@ -1,0 +1,184 @@
+#pragma mark - 亿连（E-Link）：10711 协商 + 10710 视频。彩条那版唯一上过车机屏的通道。
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <pthread.h>
+#include <errno.h>
+
+static pthread_mutex_t gElLock = PTHREAD_MUTEX_INITIALIZER;
+static uint8_t *gElPending = NULL;
+static size_t gElPendingLen = 0;
+static uint8_t *gElLast = NULL;
+static size_t gElLastLen = 0;
+static int gElNeedKey = 1;
+static int gElVideoFd = -1;
+static int gElSent = 0;
+static int gElEmpty = 0;
+static int gElStarted = 0;
+
+/* 抓包实测的 10711 协商应答与 0x40 回执 */
+static const uint8_t kElNegoReply[16] = {0x11, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                         0x02, 0x00, 0x00, 0x00, 0x00, 0x04, 0xF0, 0x01};
+static const uint8_t kElNegoAck[8] = {0x41, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+
+/* 编码器每出一帧就丢进来：关键帧才放行首帧，其余覆盖 pending */
+void YLElinkSetFrame(const uint8_t *p, size_t n, int key) {
+    if (!p || n == 0) return;
+    pthread_mutex_lock(&gElLock);
+    if (gElNeedKey && !key) {
+        pthread_mutex_unlock(&gElLock);
+        return;
+    }
+    if (key) gElNeedKey = 0;
+    uint8_t *copy = (uint8_t *)malloc(n);
+    if (copy) {
+        memcpy(copy, p, n);
+        free(gElPending);
+        gElPending = copy;
+        gElPendingLen = n;
+    }
+    pthread_mutex_unlock(&gElLock);
+}
+
+/* 车机发一次 0x72 就回一帧：[UInt32 LE 帧长][annex-B]。没新帧就重发上一帧。 */
+static void YLElinkSendFrame(int fd) {
+    uint8_t *frame = NULL;
+    size_t len = 0;
+    pthread_mutex_lock(&gElLock);
+    if (gElPending) {
+        frame = gElPending;
+        len = gElPendingLen;
+        gElPending = NULL;
+        gElPendingLen = 0;
+    } else if (gElLast) {
+        frame = (uint8_t *)malloc(gElLastLen);
+        if (frame) {
+            memcpy(frame, gElLast, gElLastLen);
+            len = gElLastLen;
+        }
+    }
+    pthread_mutex_unlock(&gElLock);
+
+    if (!frame || len == 0) {
+        uint8_t zero[4] = {0, 0, 0, 0};
+        (void)send(fd, zero, 4, 0);
+        gElEmpty++;
+        return;
+    }
+    uint8_t hdr[4];
+    hdr[0] = (uint8_t)len;
+    hdr[1] = (uint8_t)(len >> 8);
+    hdr[2] = (uint8_t)(len >> 16);
+    hdr[3] = (uint8_t)(len >> 24);
+    (void)send(fd, hdr, 4, 0);
+    size_t off = 0;
+    while (off < len) {
+        ssize_t w = send(fd, frame + off, len - off, 0);
+        if (w <= 0) break;
+        off += (size_t)w;
+    }
+    pthread_mutex_lock(&gElLock);
+    free(gElLast);
+    gElLast = frame;
+    gElLastLen = len;
+    pthread_mutex_unlock(&gElLock);
+    gElSent++;
+    if (gElSent <= 3 || gElSent % 60 == 0)
+        NSLog(@"[亿连] 推帧 #%d %zuB", gElSent, len);
+}
+
+static void *YLElinkVideoLoop(void *arg) {
+    int fd = (int)(intptr_t)arg;
+    gElVideoFd = fd;
+    NSLog(@"[亿连] 车机连入 10710（视频）");
+    uint8_t buf[512];
+    for (;;) {
+        ssize_t n = recv(fd, buf, sizeof(buf), 0);
+        if (n <= 0) break;
+        for (ssize_t i = 0; i + 8 <= n; i += 8)
+            if (buf[i] == 0x72) YLElinkSendFrame(fd);
+    }
+    gElVideoFd = -1;
+    NSLog(@"[亿连] 10710 断开（已推 %d 帧 / 空包 %d）", gElSent, gElEmpty);
+    close(fd);
+    return NULL;
+}
+
+static void *YLElinkNegoLoop(void *arg) {
+    int fd = (int)(intptr_t)arg;
+    NSLog(@"[亿连] 车机连入 10711（协商）");
+    uint8_t buf[4096];
+    size_t have = 0;
+    for (;;) {
+        ssize_t n = recv(fd, buf + have, sizeof(buf) - have, 0);
+        if (n <= 0) break;
+        have += (size_t)n;
+        size_t i = 0;
+        while (have - i >= 8) {
+            uint16_t t = (uint16_t)(buf[i] | (buf[i + 1] << 8));
+            uint16_t l = (uint16_t)(buf[i + 2] | (buf[i + 3] << 8));
+            if (have - i < 8 + (size_t)l) break;
+            if (t == 0x0010) {
+                (void)send(fd, kElNegoReply, 16, 0);
+                NSLog(@"[亿连] 协商 0x0010 参数 %uB → 已应答", (unsigned)l);
+            } else if (t == 0x0040) {
+                (void)send(fd, kElNegoAck, 8, 0);
+                NSLog(@"[亿连] 协商 0x0040 → 已 ack");
+            }
+            i += 8 + (size_t)l;
+        }
+        if (i > 0) {
+            memmove(buf, buf + i, have - i);
+            have -= i;
+        }
+        if (have >= sizeof(buf)) have = 0;
+    }
+    NSLog(@"[亿连] 10711 断开");
+    close(fd);
+    return NULL;
+}
+
+static void *YLElinkListen(void *arg) {
+    int port = (int)(intptr_t)arg;
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) return NULL;
+    int on = 1;
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
+    struct sockaddr_in sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sin_family = AF_INET;
+    sa.sin_port = htons((uint16_t)port);
+    sa.sin_addr.s_addr = htonl(INADDR_ANY);
+    if (bind(fd, (struct sockaddr *)&sa, sizeof(sa)) < 0) {
+        NSLog(@"[亿连] %d 监听失败 errno=%d", port, errno);
+        close(fd);
+        return NULL;
+    }
+    listen(fd, 4);
+    NSLog(@"[亿连] %d 已监听", port);
+    for (;;) {
+        int c = accept(fd, NULL, NULL);
+        if (c < 0) break;
+        pthread_t t;
+        void *(*fn)(void *) = (port == 10710) ? YLElinkVideoLoop : YLElinkNegoLoop;
+        if (pthread_create(&t, NULL, fn, (void *)(intptr_t)c) == 0) pthread_detach(t);
+        else close(c);
+    }
+    close(fd);
+    return NULL;
+}
+
+static void YLElinkStart(void) {
+    if (gElStarted) return;
+    gElStarted = 1;
+    pthread_t t1, t2;
+    if (pthread_create(&t1, NULL, YLElinkListen, (void *)(intptr_t)10710) == 0) pthread_detach(t1);
+    if (pthread_create(&t2, NULL, YLElinkListen, (void *)(intptr_t)10711) == 0) pthread_detach(t2);
+}
+
+__attribute__((constructor)) static void YLElinkBoot(void) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)),
+                   dispatch_get_global_queue(0, 0), ^{
+        YLElinkStart();
+    });
+}
