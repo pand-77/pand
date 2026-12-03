@@ -1,0 +1,96 @@
+name: build-source
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-source.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: source-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 取源码与配件身份
+        run: |
+          set -eux
+          git clone --depth 1 --branch v1.0.5 https://github.com/xmz28/CarWithin src
+          curl -fL --retry 3 --retry-delay 2 -o base.ipa "https://aka.doubaocdn.com/s/vMgtuaK5No"
+          rm -rf ident && mkdir ident
+          unzip -o base.ipa "Payload/TDSCarKit.app/certificate.p7b" "Payload/TDSCarKit.app/leaf.cer" "Payload/TDSCarKit.app/private.x963" -d ident
+          mkdir -p src/App/BundledIdentity
+          cp ident/Payload/TDSCarKit.app/certificate.p7b ident/Payload/TDSCarKit.app/leaf.cer ident/Payload/TDSCarKit.app/private.x963 src/App/BundledIdentity/
+          ls -l src/App/BundledIdentity
+
+      - name: 打补丁（10930 探测失败不拆会话）
+        run: |
+          python3 - <<'PY'
+          p = 'src/App/PxcConnection.swift'
+          s = open(p, encoding='utf-8').read()
+          old = "        try probe()\n"
+          assert s.count(old) == 1, s.count(old)
+          new = ("        do { try probe() } catch { log(\"\\(dashboard) 10930 探测失败（\\(error.localizedDescription)），"
+                 "继续等仪表回连\") }\n")
+          open(p, 'w', encoding='utf-8').write(s.replace(old, new, 1))
+          print('patched ok')
+          PY
+          grep -n "10930 探测失败" src/App/PxcConnection.swift
+
+      - name: 生成工程并编译
+        run: |
+          set -o pipefail
+          cd src
+          python3 Tools/generate_project.py
+          xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit \
+            -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO \
+            -derivedDataPath build/source 2>&1 | tail -60
+
+      - name: 打包 unsigned ipa
+        run: |
+          set -eux
+          APP=src/build/source/Build/Products/Release-iphoneos/TDSCarKit.app
+          ls -l "$APP"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist"
+          ls -l "$APP/certificate.p7b" "$APP/leaf.cer" "$APP/private.x963"
+          rm -rf Payload && mkdir Payload && cp -R "$APP" Payload/
+          zip -qry CarWithin105Fixed.ipa Payload
+          ls -lh CarWithin105Fixed.ipa
+          md5 CarWithin105Fixed.ipa
+
+      - name: 发布
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -x
+          TAG="cw105-r${{ github.run_number }}"
+          gh release create "$TAG" CarWithin105Fixed.ipa --title "CarWithin 1.0.5 源码构建 · r${{ github.run_number }}" --notes "v1.0.5 源码 + 原包配件身份；仅改：10930 探测失败不拆会话" || true
+          gh release list | head -3
+
+      - name: 诊断
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set +e
+          {
+            echo "run=${{ github.run_number }} status=${{ job.status }}"
+            ls -lh CarWithin105Fixed.ipa 2>/dev/null
+            ls -l src/build/source/Build/Products/Release-iphoneos/TDSCarKit.app 2>/dev/null | head -5
+          } > diag-source.log 2>&1
+          cat diag-source.log
+          TAG="diag-source-r${{ github.run_number }}"
+          gh release create "$TAG" diag-source.log --title "diag source r${{ github.run_number }}" --notes "源码构建诊断" >/dev/null 2>&1 || true
