@@ -75,13 +75,7 @@ jobs:
           mkdir -p w/Payload/TDSCarKit.app/Frameworks
           cp libYilian.dylib w/Payload/TDSCarKit.app/Frameworks/
           codesign -f -s - w/Payload/TDSCarKit.app/Frameworks/libYilian.dylib || echo "WARN dylib 签名跳过"
-          python3 - <<'PY'
-import sys
-p='w/Payload/TDSCarKit.app/TDSCarKit'
-d=open(p,'rb').read()
-assert b'@executable_path/Frameworks/libYilian.dylib' in d, 'LC_LOAD_DYLIB 未写入'
-print('LC_LOAD_DYLIB 已写入，主程序 %d 字节' % len(d))
-PY
+          python3 -c "d=open('w/Payload/TDSCarKit.app/TDSCarKit','rb').read(); assert b'@executable_path/Frameworks/libYilian.dylib' in d, 'LC_LOAD_DYLIB 未写入'; print('LC_LOAD_DYLIB 已写入')"
           BASE_ENTRIES=$(unzip -Z1 base.ipa | wc -l | tr -d ' ')
           echo "base 条目 $BASE_ENTRIES"
           cp base.ipa YilianInject.ipa
@@ -103,7 +97,7 @@ PY
         run: |
           set -x
           TAG="xiongmao-r${{ github.run_number }}"
-          gh release create "$TAG" YilianInject.ipa --title "熊猫 1.0.5 壳 + 亿连 · r${{ github.run_number }}" --notes "手工插 LC；libYilian：10930 注册 + 10922 握手 + 10710 视频" || true
+          gh release create "$TAG" YilianInject.ipa --title "熊猫 1.0.5 壳 + 亿连 · r${{ github.run_number }}" --notes "手工插 LC；libYilian：10930 注册 + 10922 握手 + 10710 视频 + 文件日志" || true
           gh release list | head -3
 
       - name: 诊断（不碰 git）
