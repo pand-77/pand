@@ -2,6 +2,8 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#include <pthread.h>
+#include <mach-o/dyld.h>
 extern int yl_raw_syscall(int, ...) __asm__("_syscall");
 #ifndef SYS_sendto
 #define SYS_sendto 133
@@ -190,3 +192,40 @@ YLPK_IP(my_pk_connect, connect)
 YLPK_IP(my_pk_bind, bind)
 YLPK_IP(my_pk_listen, listen)
 YLPK_IP(my_pk_accept, accept)
+
+/* ---------- 读壳里春风两条 profile 的真实尺寸 ----------
+   反编译依据：CfmotoProfile.init 的调用点在 0x1000e080c，w20=width、w21=height、
+   w2=0x1e(fps)、w3=0x3567e0(3.5Mbps)、w6=1。静态存储 fiveInch@0x100261640、
+   sixInch@0x100261678，布局：w/h/fps/bitrate 四个 i64 + String(16B) + Bool。
+   只读，不写。 */
+static void *YLProfDump(void *a) {
+    (void)a;
+    int64_t last = -1;
+    for (;;) {
+        sleep(3);
+        uintptr_t slide = 0;
+        for (uint32_t i = 0; i < _dyld_image_count(); i++) {
+            const char *n = _dyld_get_image_name(i);
+            if (n && strstr(n, "TDSCarKit.app/TDSCarKit")) {
+                slide = (uintptr_t)_dyld_get_image_vmaddr_slide(i);
+                break;
+            }
+        }
+        if (!slide) continue;
+        int64_t *six = (int64_t *)(slide + 0x100261678);
+        int64_t *five = (int64_t *)(slide + 0x100261640);
+        if (six[0] > 0 && six[0] != last) {
+            last = six[0];
+            NSLog(@"[尺寸] 六寸 %lldx%lld fps=%lld br=%lld | 五寸 %lldx%lld fps=%lld br=%lld",
+                  six[0], six[1], six[2], six[3],
+                  five[0], five[1], five[2], five[3]);
+        }
+    }
+    return NULL;
+}
+
+__attribute__((constructor))
+static void YLPkInit(void) {
+    pthread_t t;
+    if (pthread_create(&t, NULL, YLProfDump, NULL) == 0) pthread_detach(t);
+}
