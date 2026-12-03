@@ -4,6 +4,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* peek.c 里以 extern 引用，这里必须给定义 */
+volatile int gYLMediaFd = -1;
+volatile int gYLShellSent = 0;
+
 void YLElinkSetFrame(const uint8_t *p, size_t n, int key);
 
 static volatile int gYLFrames = 0;

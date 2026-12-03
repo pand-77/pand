@@ -1,8 +1,10 @@
 #pragma mark - 亿连（E-Link）：10711 协商 + 10710 视频。彩条那版唯一上过车机屏的通道。
 #include <sys/socket.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <arpa/inet.h>
 #include <pthread.h>
+#include <signal.h>
 #include <errno.h>
 
 static pthread_mutex_t gElLock = PTHREAD_MUTEX_INITIALIZER;
@@ -11,7 +13,6 @@ static size_t gElPendingLen = 0;
 static uint8_t *gElLast = NULL;
 static size_t gElLastLen = 0;
 static int gElNeedKey = 1;
-static int gElVideoFd = -1;
 static int gElSent = 0;
 static int gElEmpty = 0;
 static int gElStarted = 0;
@@ -50,7 +51,7 @@ static void YLElinkSendFrame(int fd) {
         len = gElPendingLen;
         gElPending = NULL;
         gElPendingLen = 0;
-    } else if (gElLast) {
+    } else if (gElLast && gElLastLen) {
         frame = (uint8_t *)malloc(gElLastLen);
         if (frame) {
             memcpy(frame, gElLast, gElLastLen);
@@ -87,18 +88,38 @@ static void YLElinkSendFrame(int fd) {
         NSLog(@"[亿连] 推帧 #%d %zuB", gElSent, len);
 }
 
+static void yl_tune(int fd) {
+    int one = 1;
+    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+    setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+}
+
+/* 车机连上后只等一两秒要首帧，所以不等 0x72，前 2 秒每 200ms 主动补发一次 */
 static void *YLElinkVideoLoop(void *arg) {
     int fd = (int)(intptr_t)arg;
-    gElVideoFd = fd;
+    yl_tune(fd);
     NSLog(@"[亿连] 车机连入 10710（视频）");
+    struct timeval tv;
+    tv.tv_sec = 0;
+    tv.tv_usec = 200000;
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     uint8_t buf[512];
+    int idle = 0;
     for (;;) {
         ssize_t n = recv(fd, buf, sizeof(buf), 0);
-        if (n <= 0) break;
-        for (ssize_t i = 0; i + 8 <= n; i += 8)
-            if (buf[i] == 0x72) YLElinkSendFrame(fd);
+        if (n > 0) {
+            idle = 0;
+            for (ssize_t i = 0; i + 8 <= n; i += 8)
+                if (buf[i] == 0x72) YLElinkSendFrame(fd);
+        } else if (n == 0) {
+            break;
+        } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            idle++;
+            if (idle <= 10) YLElinkSendFrame(fd);
+        } else {
+            break;
+        }
     }
-    gElVideoFd = -1;
     NSLog(@"[亿连] 10710 断开（已推 %d 帧 / 空包 %d）", gElSent, gElEmpty);
     close(fd);
     return NULL;
@@ -106,6 +127,7 @@ static void *YLElinkVideoLoop(void *arg) {
 
 static void *YLElinkNegoLoop(void *arg) {
     int fd = (int)(intptr_t)arg;
+    yl_tune(fd);
     NSLog(@"[亿连] 车机连入 10711（协商）");
     uint8_t buf[4096];
     size_t have = 0;
@@ -144,6 +166,7 @@ static void *YLElinkListen(void *arg) {
     if (fd < 0) return NULL;
     int on = 1;
     setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
+    setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
     struct sockaddr_in sa;
     memset(&sa, 0, sizeof(sa));
     sa.sin_family = AF_INET;
@@ -154,11 +177,14 @@ static void *YLElinkListen(void *arg) {
         close(fd);
         return NULL;
     }
-    listen(fd, 4);
+    listen(fd, 8);
     NSLog(@"[亿连] %d 已监听", port);
     for (;;) {
         int c = accept(fd, NULL, NULL);
-        if (c < 0) break;
+        if (c < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
         pthread_t t;
         void *(*fn)(void *) = (port == 10710) ? YLElinkVideoLoop : YLElinkNegoLoop;
         if (pthread_create(&t, NULL, fn, (void *)(intptr_t)c) == 0) pthread_detach(t);
@@ -177,6 +203,7 @@ static void YLElinkStart(void) {
 }
 
 __attribute__((constructor)) static void YLElinkBoot(void) {
+    signal(SIGPIPE, SIG_IGN);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)),
                    dispatch_get_global_queue(0, 0), ^{
         YLElinkStart();
