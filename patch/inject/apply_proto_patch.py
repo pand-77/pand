@@ -25,7 +25,7 @@ must('#import <math.h>',
      '#import <math.h>\n#import <ifaddrs.h>\n#import <net/if.h>\n#import <fcntl.h>\n#import <sys/select.h>\n#import <sys/stat.h>',
      'includes')
 
-# 1b) 文件日志双写：NSLog 同时落到 /var/mobile/Media/PandaLog/panda.log
+# 1b) 文件日志双写：NSLog 同时落到 /var/mobile/Documents/panda-r11.log
 LOG = r'''#import <sys/time.h>
 
 #pragma mark - 文件日志（NSLog 双写，r11）
@@ -257,10 +257,6 @@ static void YLDoRegister(int fd, NSString *ip, NSString *my, const uint8_t *pkt,
         size_t off = 0;
         while (alen - off >= 16) {
             uint8_t *b = acc + off;
-            if (b[0] == '{' || b[0] == '\n' || b[0] == '"' || b[0] == ' ' || b[0] == '[') {
-                off += 16;
-                continue;
-            }
             uint16_t ht = (uint16_t)(b[0] | (b[1] << 8));
             uint16_t fl = (uint16_t)(b[2] | (b[3] << 8));
             uint32_t total = 0;
