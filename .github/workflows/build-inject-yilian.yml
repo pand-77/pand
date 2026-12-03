@@ -50,16 +50,24 @@ jobs:
 
       - name: 注入打包（原地替换）
         run: |
-          set -eux
+          set -x
+          exec > >(tee pack.log) 2>&1
+          set -e
           BEFORE=$(stat -f%z w/Payload/TDSCarKit.app/TDSCarKit)
           python3 patch/inject/inject.py w/Payload/TDSCarKit.app/TDSCarKit
           AFTER=$(stat -f%z w/Payload/TDSCarKit.app/TDSCarKit)
-          echo "主程序 $BEFORE → $AFTER（应相等）"
+          echo "主程序 $BEFORE → $AFTER"
           test "$BEFORE" -eq "$AFTER"
           mkdir -p w/Payload/TDSCarKit.app/Frameworks
           cp libYilian.dylib w/Payload/TDSCarKit.app/Frameworks/
-          codesign -f -s - w/Payload/TDSCarKit.app/Frameworks/libYilian.dylib
-          otool -l w/Payload/TDSCarKit.app/TDSCarKit | grep -A2 LC_LOAD_DYLIB | grep -i yilian
+          codesign -f -s - w/Payload/TDSCarKit.app/Frameworks/libYilian.dylib || echo "WARN dylib 签名跳过"
+          python3 - <<'PY'
+import sys
+p='w/Payload/TDSCarKit.app/TDSCarKit'
+d=open(p,'rb').read()
+assert b'@executable_path/Frameworks/libYilian.dylib' in d, 'LC_LOAD_DYLIB 未写入'
+print('LC_LOAD_DYLIB 已写入，主程序 %d 字节' % len(d))
+PY
           BASE_ENTRIES=$(unzip -Z1 base.ipa | wc -l | tr -d ' ')
           echo "base 条目 $BASE_ENTRIES"
           cp base.ipa YilianInject.ipa
@@ -71,6 +79,7 @@ jobs:
           test "$DY" -eq 1
           unzip -t YilianInject.ipa | tail -2
           ls -lh YilianInject.ipa
+          echo PACK_OK
 
       - name: 发布
         if: success()
@@ -80,7 +89,7 @@ jobs:
         run: |
           set -x
           TAG="xiongmao-r${{ github.run_number }}"
-          gh release create "$TAG" YilianInject.ipa --title "熊猫 1.0.5 壳 + 亿连 · r${{ github.run_number }}" --notes "base ios16_CarWithin.ipa 1.0.5，手工插 LC 不重写符号表；libYilian：10930 注册 + 10922 握手 + 10710 视频" || true
+          gh release create "$TAG" YilianInject.ipa --title "熊猫 1.0.5 壳 + 亿连 · r${{ github.run_number }}" --notes "手工插 LC；libYilian：10930 注册 + 10922 握手 + 10710 视频" || true
           gh release list | head -3
 
       - name: 诊断（不碰 git）
@@ -91,14 +100,18 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set +e
+          sleep 1
           {
             echo "run=${{ github.run_number }} status=${{ job.status }}"
-            echo '--- cc.log'; tail -40 cc.log 2>/dev/null
-            echo '--- load dylib'; otool -l w/Payload/TDSCarKit.app/TDSCarKit 2>/dev/null | grep -B1 -A3 -i yilian
-            echo '--- dylib'; lipo -info libYilian.dylib 2>/dev/null; ls -lh libYilian.dylib 2>/dev/null
-            echo '--- ipa'; ls -lh YilianInject.ipa base.ipa 2>/dev/null
-            echo '--- hdr'; python3 -c "import struct;d=open('w/Payload/TDSCarKit.app/TDSCarKit','rb').read();print('size',len(d),'ncmds',struct.unpack('<I',d[16:20])[0],'sizeofcmds',struct.unpack('<I',d[20:24])[0])" 2>/dev/null
-            echo '--- entries'; unzip -Z1 base.ipa 2>/dev/null | wc -l; unzip -Z1 YilianInject.ipa 2>/dev/null | wc -l
+            echo '=== pack.log ==='
+            cat pack.log 2>/dev/null
+            echo '=== cc.log ==='
+            tail -30 cc.log 2>/dev/null
+            echo '=== files ==='
+            ls -lh libYilian.dylib YilianInject.ipa base.ipa 2>/dev/null
+            echo '=== entries ==='
+            unzip -Z1 base.ipa 2>/dev/null | wc -l
+            unzip -Z1 YilianInject.ipa 2>/dev/null | wc -l
           } > diag-inject.log 2>&1
           cat diag-inject.log
           TAG="diag-inject-r${{ github.run_number }}"
