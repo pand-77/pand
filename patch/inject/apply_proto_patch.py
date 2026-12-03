@@ -22,10 +22,10 @@ def must(old, new, tag):
 
 # 1) 头文件
 must('#import <math.h>',
-     '#import <math.h>\n#import <ifaddrs.h>\n#import <net/if.h>\n#import <fcntl.h>\n#import <sys/select.h>',
+     '#import <math.h>\n#import <ifaddrs.h>\n#import <net/if.h>\n#import <fcntl.h>\n#import <sys/select.h>\n#import <sys/stat.h>',
      'includes')
 
-# 1b) 文件日志双写：NSLog 同时落到 /var/mobile/Documents/panda-r11.log
+# 1b) 文件日志双写：NSLog 同时落到 /var/mobile/Media/PandaLog/panda.log
 LOG = r'''#import <sys/time.h>
 
 #pragma mark - 文件日志（NSLog 双写，r11）
@@ -34,18 +34,20 @@ static pthread_mutex_t gYLLogLock = PTHREAD_MUTEX_INITIALIZER;
 static FILE *gYLLogFp = NULL;
 static int gYLLogTried = 0;
 
-static uint64_t gRegHit = 0, gRegRx = 0;
+static uint64_t gRegHit = 0, gRegRx = 0, gEcpRx = 0;
 static int gRegConn = 0;
 
 static void YLLogOpenLocked(void) {
     if (gYLLogTried) return;
     gYLLogTried = 1;
-    gYLLogFp = fopen("/var/mobile/Documents/panda-r11.log", "a");
+    mkdir("/var/mobile/Media", 0755);
+    mkdir("/var/mobile/Media/PandaLog", 0755);
+    gYLLogFp = fopen("/var/mobile/Media/PandaLog/panda.log", "a");
     if (!gYLLogFp) {
         NSString *dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents"];
         [[NSFileManager defaultManager] createDirectoryAtPath:dir
                                   withIntermediateDirectories:YES attributes:nil error:nil];
-        NSString *p = [dir stringByAppendingPathComponent:@"panda-r11.log"];
+        NSString *p = [dir stringByAppendingPathComponent:@"panda.log"];
         gYLLogFp = fopen(p.UTF8String, "a");
     }
     if (gYLLogFp) {
@@ -100,6 +102,12 @@ must(r'''            } else {
             } else {
                 uint16_t rt = (uint16_t)(type + 1);''',
      'handshake')
+
+# 2b) 10922 接收字节计数（供状态条显示，判断车机连进来后走到哪一步）
+must('            uint32_t rest = total - 16;',
+     '            uint32_t rest = total - 16;\n'
+     '            gEcpRx += (uint64_t)(16 + rest);',
+     'ecp-rx')
 
 # 3) 注册线程，插在 YLEcpThread 之前
 DEV = open('patch/inject/dev_info.json', encoding='utf-8').read().rstrip()
@@ -228,7 +236,8 @@ static void YLDoRegister(int fd, NSString *ip, NSString *my, const uint8_t *pkt,
     size_t dl = sizeof(kDevInfo) - 1;
     char *devBuf = (char *)malloc(dl);
     if (devBuf) { memcpy(devBuf, kDevInfo, dl); YLPatchHUTime(devBuf, dl); }
-    uint8_t buf[16384];
+    static uint8_t acc[131072];
+    size_t alen = 0;
     int idle = 0, sentDev = 0;
     for (;;) {
         fd_set rs; FD_ZERO(&rs); FD_SET(fd, &rs);
@@ -238,32 +247,52 @@ static void YLDoRegister(int fd, NSString *ip, NSString *my, const uint8_t *pkt,
             if (idle > 300) break;
             continue;
         }
-        ssize_t got = read(fd, buf, sizeof(buf));
+        if (alen >= sizeof(acc)) alen = 0;
+        ssize_t got = read(fd, acc + alen, sizeof(acc) - alen);
         if (got <= 0) break;
         idle = 0;
+        alen += (size_t)got;
         gRegRx += (uint64_t)got;
-        if (got < 16) continue;
-        if (buf[0] == '{' || buf[0] == '\n' || buf[0] == '"' || buf[0] == ' ' || buf[0] == '[') {
-            continue;
+
+        size_t off = 0;
+        while (alen - off >= 16) {
+            uint8_t *b = acc + off;
+            if (b[0] == '{' || b[0] == '\n' || b[0] == '"' || b[0] == ' ' || b[0] == '[') {
+                off += 16;
+                continue;
+            }
+            uint16_t ht = (uint16_t)(b[0] | (b[1] << 8));
+            uint16_t fl = (uint16_t)(b[2] | (b[3] << 8));
+            uint32_t total = 0;
+            memcpy(&total, b + 4, 4);
+            if (total < 16 || total > 120000 || total > sizeof(acc)) {
+                off += 16;
+                continue;
+            }
+            if (alen - off < total) break;
+            NSLog(@"[熊猫] 10930 包 type=0x%04x flag=0x%04x total=%u", ht, fl, total);
+            if (fl == 0x8000 && total == 16) {
+                YLWriteAll(fd, b, 16);
+            } else if (ht == 0x0000) {
+                YLWriteAll(fd, kHdrHello, 16);
+            } else if (ht == 0x0010 && !sentDev && devBuf) {
+                sentDev = 1;
+                YLWriteAll(fd, kHdrDev, 16);
+                YLWriteAll(fd, devBuf, dl);
+                NSLog(@"[熊猫] 10930 设备信息已发 %lu B", (unsigned long)dl);
+            } else if (ht & 1) {
+                /* 车机应答包（0x0011 status:true 等），真机不回，回了必断 */
+            } else {
+                uint8_t r[16];
+                memcpy(r, b, 16);
+                r[0] = (uint8_t)(b[0] + 1);
+                YLWriteAll(fd, r, 16);
+            }
+            off += total;
         }
-        uint16_t ht = (uint16_t)(buf[0] | (buf[1] << 8));
-        uint16_t fl = (uint16_t)(buf[2] | (buf[3] << 8));
-        NSLog(@"[熊猫] 10930 收 0x%04x flag=0x%04x %ldB", ht, fl, (long)got);
-        if (fl == 0x8000) {
-            YLWriteAll(fd, buf, 16);
-        } else if (ht == 0x0000) {
-            YLWriteAll(fd, kHdrHello, 16);
-            NSLog(@"[熊猫] 10930 hello → 0x0001");
-        } else if (ht == 0x0010 && !sentDev && devBuf) {
-            sentDev = 1;
-            YLWriteAll(fd, kHdrDev, 16);
-            YLWriteAll(fd, devBuf, dl);
-            NSLog(@"[熊猫] 10930 设备信息已发 %lu B（requestReconnect）", (unsigned long)dl);
-        } else {
-            uint8_t r[16];
-            memcpy(r, buf, 16);
-            r[0] = (uint8_t)(buf[0] + 1);
-            YLWriteAll(fd, r, 16);
+        if (off > 0) {
+            memmove(acc, acc + off, alen - off);
+            alen -= off;
         }
     }
     if (devBuf) free(devBuf);
@@ -428,9 +457,9 @@ static void YLStatusRefresh(void) {
         gYLStatus.userInteractionEnabled = NO;
         [win addSubview:gYLStatus];
     }
-    gYLStatus.text = [NSString stringWithFormat:@"10710 %@ 推%llu\n10922 %@ | 10930 %@ 收%lluB",
+    gYLStatus.text = [NSString stringWithFormat:@"10710 %@ 推%llu\n10922 %@收%lluB | 10930 %@收%lluB",
                       gVideoFd >= 0 ? @"已连" : @"监听", gSentFrames,
-                      gEcpFd >= 0 ? @"已连" : @"监听",
+                      gEcpFd >= 0 ? @"已连" : @"监听", gEcpRx,
                       gRegHit ? (gRegConn ? @"已连" : @"断开") : @"未命中", gRegRx];
 }
 
