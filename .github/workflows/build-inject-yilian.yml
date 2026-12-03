@@ -35,7 +35,6 @@ jobs:
           set -eux
           python3 patch/inject/apply_proto_patch.py
           git --no-pager diff --stat
-          git --no-pager diff patch/inject/libYilian.m | head -100
 
       - name: 编 dylib
         run: |
@@ -56,17 +55,16 @@ jobs:
           mkdir -p w/Payload/TDSCarKit.app/Frameworks
           cp libYilian.dylib w/Payload/TDSCarKit.app/Frameworks/
           codesign -f -s - w/Payload/TDSCarKit.app/Frameworks/libYilian.dylib
-          otool -L w/Payload/TDSCarKit.app/TDSCarKit | head -14
-          BASE_ENTRIES=$(unzip -l base.ipa | tail -1 | awk '{print $2}')
-          echo "base 条目数 $BASE_ENTRIES"
+          otool -L w/Payload/TDSCarKit.app/TDSCarKit | grep -i yilian
+          BASE_ENTRIES=$(unzip -Z1 base.ipa | wc -l | tr -d ' ')
+          echo "base 条目 $BASE_ENTRIES"
           cp base.ipa YilianInject.ipa
           ( cd w && zip -X -q -u ../YilianInject.ipa "Payload/TDSCarKit.app/TDSCarKit" "Payload/TDSCarKit.app/Frameworks/libYilian.dylib" )
-          NEW_ENTRIES=$(unzip -l YilianInject.ipa | tail -1 | awk '{print $2}')
-          echo "新包条目数 $NEW_ENTRIES（应 = base+1）"
+          NEW_ENTRIES=$(unzip -Z1 YilianInject.ipa | wc -l | tr -d ' ')
+          DY=$(unzip -Z1 YilianInject.ipa | grep -c libYilian.dylib || true)
+          echo "新包条目 $NEW_ENTRIES / base $BASE_ENTRIES / 含dylib $DY"
           test "$NEW_ENTRIES" -eq $((BASE_ENTRIES + 1))
-          CJK=$(unzip -l YilianInject.ipa | grep -c "12" || true)
-          echo "中文资源行数 $CJK"
-          unzip -l YilianInject.ipa | grep "libYilian.dylib"
+          test "$DY" -eq 1
           unzip -t YilianInject.ipa | tail -2
           ls -lh YilianInject.ipa
 
@@ -91,10 +89,13 @@ jobs:
           set +e
           {
             echo "run=${{ github.run_number }} status=${{ job.status }}"
-            echo '--- cc.log'; tail -60 cc.log 2>/dev/null
-            echo '--- otool'; otool -L w/Payload/TDSCarKit.app/TDSCarKit 2>/dev/null | head -12
+            echo '--- cc.log'; tail -40 cc.log 2>/dev/null
+            echo '--- otool yilian'; otool -L w/Payload/TDSCarKit.app/TDSCarKit 2>/dev/null | grep -i yilian
             echo '--- dylib'; lipo -info libYilian.dylib 2>/dev/null; ls -lh libYilian.dylib 2>/dev/null
-            echo '--- ipa'; ls -lh YilianInject.ipa 2>/dev/null
+            echo '--- ipa'; ls -lh YilianInject.ipa base.ipa 2>/dev/null
+            echo '--- entries'; unzip -Z1 base.ipa 2>/dev/null | wc -l; unzip -Z1 YilianInject.ipa 2>/dev/null | wc -l
+            echo '--- has dylib'; unzip -Z1 YilianInject.ipa 2>/dev/null | grep -c libYilian
+            echo '--- raw tail'; unzip -l YilianInject.ipa 2>/dev/null | tail -3
           } > diag-inject.log 2>&1
           cat diag-inject.log
           TAG="diag-inject-r${{ github.run_number }}"
