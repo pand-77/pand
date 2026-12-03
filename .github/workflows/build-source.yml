@@ -32,26 +32,13 @@ jobs:
           cp ident/Payload/TDSCarKit.app/certificate.p7b ident/Payload/TDSCarKit.app/leaf.cer ident/Payload/TDSCarKit.app/private.x963 src/App/BundledIdentity/
           ls -l src/App/BundledIdentity
 
-      - name: 打补丁（10930 探测失败不拆会话）
-        run: |
-          set -eux
-          python3 - <<'PY'
-          p = 'src/App/PxcConnection.swift'
-          s = open(p, encoding='utf-8').read()
-          old = "        try probe()\n"
-          assert s.count(old) == 1, s.count(old)
-          new = ("        do { try probe() } catch { log(\"\\(dashboard) 10930 探测失败（\\(error.localizedDescription)），"
-                 "继续等仪表回连\") }\n")
-          open(p, 'w', encoding='utf-8').write(s.replace(old, new, 1))
-          print('patched ok')
-          PY
-          grep -n "10930 探测失败" src/App/PxcConnection.swift
-
-      - name: 裁剪入口（只留春风）
+      - name: 修链路自杀 + 裁剪入口
         run: |
           set -eux
           cd src
+          python3 ../patch/source/fix_probe.py
           python3 ../patch/source/trim_entries.py
+          grep -n "10930 探测未回执" App/PxcConnection.swift
           grep -n "menuOrder: \[Self\]" App/ReceiverViewController.swift
 
       - name: 生成工程并编译
@@ -61,7 +48,15 @@ jobs:
           python3 Tools/generate_project.py
           xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit \
             -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO \
-            -derivedDataPath build/source 2>&1 | tail -80
+            -derivedDataPath build/source > ../build.log 2>&1
+        continue-on-error: true
+
+      - name: 编译结果
+        run: |
+          set -x
+          grep -n "error:" build.log | head -50 || true
+          tail -30 build.log || true
+          test -d src/build/source/Build/Products/Release-iphoneos/TDSCarKit.app
 
       - name: 打包 unsigned ipa
         run: |
@@ -84,7 +79,7 @@ jobs:
         run: |
           set -x
           TAG="xiongmao-xc105-r${{ github.run_number }}"
-          gh release create "$TAG" CarWithin105Trimmed.ipa --title "熊猫定制 · 只留春风 · r${{ github.run_number }}" --notes "v1.0.5 源码 + 原包配件身份；只保留春风 PXC 10920/10921/10922；10930 探测失败不拆会话" || true
+          gh release create "$TAG" CarWithin105Trimmed.ipa --title "熊猫定制 · 只留春风 · r${{ github.run_number }}" --notes "v1.0.5 源码 + 原包配件身份；只保留春风 PXC 10920/10921/10922；探测与协商超时都不再拆链路" || true
           gh release list | head -3
 
       - name: 诊断
@@ -98,7 +93,9 @@ jobs:
           {
             echo "run=${{ github.run_number }} status=${{ job.status }}"
             ls -lh CarWithin105Trimmed.ipa 2>/dev/null
-            ls -l src/build/source/Build/Products/Release-iphoneos/TDSCarKit.app 2>/dev/null | head -5
+            grep -c "error:" build.log 2>/dev/null
+            grep -n "error:" build.log 2>/dev/null | head -40
+            tail -60 build.log 2>/dev/null
           } > diag-source.log 2>&1
           cat diag-source.log
           TAG="diag-source-r${{ github.run_number }}"
