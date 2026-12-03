@@ -1,0 +1,20 @@
+{
+  "bluetoothAddress" : "",
+  "pxcVersion" : "1.0.2",
+  "bluetoothName" : "",
+  "speechEngineType" : 1,
+  "phoneBrand" : "iPhone",
+  "currentHUTime" : 1796271372049,
+  "phoneUUID" : "89AFEFBF-D24C-4FDD-894C-AE9BE46A83E6",
+  "supportH264IFrame" : true,
+  "token" : 0,
+  "versionCode" : 20261123,
+  "pubkey" : "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAjlCkAR0RyBrBm7fzTBNom\/Agh\/vZlTQ9fNcW1wLI+IDrzeX5fs4e7qk0ktC3ykdMDdiq4PZlj\/SocY7YrMNAwNi0eDbZXdJSB1kF\/2VTWV7X9qRp8pi9SpqBltRM1O8SWMXMKbmiYG3lQZx80uAL5e\/Ly+fdqSeva8Uf8QDXAApl38PlkvngHxGMU1XpglEvZWi4bYDj5C9kuUs4IM6dGkTwVlxaDK1UCshJQeK8\/eMs2UxrpK9l2+xjC4rAevHDZep0OR31LD+jpTDbiMenXpVFRU0fPb58BCJt1puSX4ZdEwSEHUZjLJr7nuPdUiDBaoR5I\/I2Kn+XuJVbHRzp\/QIDAQAB",
+  "phoneOs" : "iOS",
+  "package" : "com.carbit.edrive.neutral",
+  "supportFunction" : 159,
+  "phoneModel" : "iPhone15,2",
+  "encryptedHUID" : "byLuv\/taZB9v34f9sLxnpOj13ysUrwic+jqBjb8Bd21xYOSCrofORgDmKAWiQeKKJCdOLhiIPBJ\/lP82d8bIRDD1D1SP6v40L6Rh79Jp2etDtjaE59xj2UAzIZq56VVz6MRCHapp2citXjtvPsMsaB7rcTMvDr+yqmvylVinotJDtJS2vRYvXHN\/BjEj\/\/Itb0LlgahgMqNIoCkVCc5HhWxu5LKd7QpWAwjSmKODSyVkE8CsWWOleYROCty9yXZurbunwZvWTdl+dYosDbU02NuideSifaf3PYWtB3r05UeWO1OOtUUf5bv65nRXk3FpWT1pYZbPqLxb3DBwfB3PFQ==",
+  "phoneOsVersion" : "16.4.1",
+  "mirrorRequestReconnect" : true
+}

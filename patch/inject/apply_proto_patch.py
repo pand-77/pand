@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """把驾驶伴侣 13.4.0 的真机协议补进 1.0.5 壳的注入层：
 1) 10930 注册（包名 com.carbit.edrive.neutral），让车机知道手机 IP
-2) 10922 握手修正：0x0000→0x0001、0x0010→0x0020（真机实测回包）
+2) 10930 会话按真机序列应答：hello→0x0001、0x0010→0x0011+1274B 设备信息
 每一步替换都断言命中且唯一，命中异常直接退出，不产出包。
 """
 import sys
@@ -102,6 +102,16 @@ must(r'''            } else {
      'handshake')
 
 # 3) 注册线程，插在 YLEcpThread 之前
+DEV = open('patch/inject/dev_info.json', encoding='utf-8').read().rstrip()
+if len(DEV) != 1274:
+    sys.exit('dev_info.json 长度 %d，应为 1274（必须与真机 10930 握手包等长）' % len(DEV))
+_H = DEV.encode().hex()
+DEV_C = 'static const char kDevInfo[] =\n'
+for _i in range(0, len(_H), 64):
+    _c = _H[_i:_i + 64]
+    DEV_C += '    "' + ''.join('\\x' + _c[_j:_j + 2] for _j in range(0, len(_c), 2)) + '"\n'
+DEV_C += ';\n'
+
 REG = r'''#pragma mark - 10930 注册
 
 static NSString *YLWiFiIP(void) {
@@ -192,12 +202,34 @@ static int YLConnectTo(const char *ip, uint16_t port, int ms) {
     return fd;
 }
 
+''' + DEV_C + r'''
+static const uint8_t kHdrHello[16] = {0x01, 0x00, 0x01, 0x00, 0x10, 0x00, 0x00, 0x00,
+                                      0x11, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00};
+static const uint8_t kHdrDev[16] = {0x11, 0x00, 0x01, 0x00, 0x0A, 0x05, 0x00, 0x00,
+                                    0x1B, 0x05, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00};
+
+static void YLPatchHUTime(char *j, size_t n) {
+    const char *k = "\"currentHUTime\" : ";
+    char *p = strstr(j, k);
+    if (!p) return;
+    p += strlen(k);
+    struct timeval tv;
+    gettimeofday(&tv, NULL);
+    char ts[20];
+    snprintf(ts, sizeof(ts), "%lld", (long long)tv.tv_sec * 1000 + tv.tv_usec / 1000);
+    size_t l = strlen(ts);
+    for (size_t i = 0; i < l && p + i < j + n; i++) p[i] = ts[i];
+}
+
 static void YLDoRegister(int fd, NSString *ip, NSString *my, const uint8_t *pkt, size_t plen) {
     NSLog(@"[熊猫] 10930 命中 %@（本机 %@）", ip, my);
     gRegHit = 1; gRegConn = 1; gRegRx = 0;
     YLWriteAll(fd, pkt, plen);
-    uint8_t buf[8192];
-    int idle = 0, sentList = 0;
+    size_t dl = sizeof(kDevInfo) - 1;
+    char *devBuf = (char *)malloc(dl);
+    if (devBuf) { memcpy(devBuf, kDevInfo, dl); YLPatchHUTime(devBuf, dl); }
+    uint8_t buf[16384];
+    int idle = 0, sentDev = 0;
     for (;;) {
         fd_set rs; FD_ZERO(&rs); FD_SET(fd, &rs);
         struct timeval tv; tv.tv_sec = 1; tv.tv_usec = 0;
@@ -210,29 +242,31 @@ static void YLDoRegister(int fd, NSString *ip, NSString *my, const uint8_t *pkt,
         if (got <= 0) break;
         idle = 0;
         gRegRx += (uint64_t)got;
-        uint16_t ht = (got >= 2) ? (uint16_t)(buf[0] | (buf[1] << 8)) : (uint16_t)0xFFFF;
-        NSLog(@"[熊猫] 10930 收 0x%04x %ldB", ht, (long)got);
-        if (sentList == 0) {
-            sentList = 1;
-            static const char kXml[] =
-                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-                "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
-                "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
-                "<plist version=\"1.0\"><dict></dict></plist>";
-            YLWriteAll(fd, kXml, sizeof(kXml) - 1);
-            NSLog(@"[熊猫] 10930 清单已发");
-            const uint8_t t01[16] = {0x01, 0x00, 0x01, 0x00, 0x10, 0x00, 0x00, 0x00,
-                                     0x11, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00};
-            YLWriteAll(fd, t01, 16);
-            NSLog(@"[熊猫] 10930 hello 已发");
+        if (got < 16) continue;
+        if (buf[0] == '{' || buf[0] == '\n' || buf[0] == '"' || buf[0] == ' ' || buf[0] == '[') {
+            continue;
         }
-        if (ht == 0x0010) {
-            const uint8_t t20[16] = {0x20, 0x00, 0x00, 0x70, 0x10, 0x00, 0x00, 0x00,
-                                     0x30, 0x00, 0x00, 0x70, 0x00, 0x00, 0x00, 0x00};
-            YLWriteAll(fd, t20, 16);
-            NSLog(@"[熊猫] 10930 HU → 0x20");
+        uint16_t ht = (uint16_t)(buf[0] | (buf[1] << 8));
+        uint16_t fl = (uint16_t)(buf[2] | (buf[3] << 8));
+        NSLog(@"[熊猫] 10930 收 0x%04x flag=0x%04x %ldB", ht, fl, (long)got);
+        if (fl == 0x8000) {
+            YLWriteAll(fd, buf, 16);
+        } else if (ht == 0x0000) {
+            YLWriteAll(fd, kHdrHello, 16);
+            NSLog(@"[熊猫] 10930 hello → 0x0001");
+        } else if (ht == 0x0010 && !sentDev && devBuf) {
+            sentDev = 1;
+            YLWriteAll(fd, kHdrDev, 16);
+            YLWriteAll(fd, devBuf, dl);
+            NSLog(@"[熊猫] 10930 设备信息已发 %lu B（requestReconnect）", (unsigned long)dl);
+        } else {
+            uint8_t r[16];
+            memcpy(r, buf, 16);
+            r[0] = (uint8_t)(buf[0] + 1);
+            YLWriteAll(fd, r, 16);
         }
     }
+    if (devBuf) free(devBuf);
     gRegConn = 0;
     close(fd);
 }
