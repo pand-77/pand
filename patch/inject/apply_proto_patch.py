@@ -41,12 +41,12 @@ must(r'''            } else {
                 const uint8_t t01[16] = {0x01, 0x00, 0x01, 0x00, 0x10, 0x00, 0x00, 0x00,
                                          0x11, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00};
                 YLWriteAll(c, t01, 16);
-                NSLog(@"[熊猫] 10922 hello → 0x01");
+                NSLog(@"[熊猫] 10922 hello \u2192 0x01");
             } else if (type == 0x0010) {
                 const uint8_t t20[16] = {0x20, 0x00, 0x00, 0x70, 0x10, 0x00, 0x00, 0x00,
                                          0x30, 0x00, 0x00, 0x70, 0x00, 0x00, 0x00, 0x00};
                 YLWriteAll(c, t20, 16);
-                NSLog(@"[熊猫] 10922 HU %uB → 0x20", rest);
+                NSLog(@"[熊猫] 10922 HU %uB \u2192 0x20", rest);
             } else {
                 uint16_t rt = (uint16_t)(type + 1);''',
      'handshake')
@@ -72,12 +72,14 @@ must('static void *YLEcpThread(void *arg) {',
      part('reg.c.txt').replace('@@DEVINFO@@', DEV_C),
      'register-thread')
 
-# 4) 启动线程
-must('    pthread_create(&t, NULL, YLEcpThread, NULL);',
-     '    pthread_create(&t, NULL, YLEcpThread, NULL);\n'
-     '    pthread_create(&t, NULL, YLRegisterThread, NULL);\n'
-     '    pthread_create(&t, NULL, YLUdpThread, NULL);',
-     'start-register')
+# 4) 观察模式：手搓三线程全部不启动，10920/10921/10922/10930 让给壳内 PxcConnection
+must('''    pthread_create(&t, NULL, YLVideoThread, NULL);
+    pthread_create(&t, NULL, YLNegoThread, NULL);
+    pthread_create(&t, NULL, YLEcpThread, NULL);''',
+     '''    (void)t;  /* 观察模式：不启动手搓线程，端口全部留给壳内 PxcConnection */
+    NSLog(@"[观察] 手搓线程已关闭：视频/协商/注册均未启动");
+    NSLog(@"[观察] 操作：设置里输出方式选「春风 5 寸」，仪表 IP 留空或填车机网关，再启动");''',
+     'start-observe')
 
 # 5) 状态条 + 日志面板
 must('static void YLStartServers(void) {', part('status.c.txt'), 'status-bar')
