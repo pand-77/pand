@@ -103,5 +103,17 @@ must('''    dispatch_async(dispatch_get_global_queue(0, 0), ^{
             sleep(5);''',
      'status-tick')
 
+# 6) 观察模式：掐掉原版的样本/画面计数刷屏（线程已关，全是 0，只会把 PXC 流量挤出缓冲）
+must('''    dispatch_async(dispatch_get_global_queue(0, 0), ^{
+        for (;;) {
+            sleep(5);
+            NSLog(@"[熊猫] 样本 %llu 推 %llu 空 %llu 跳过 %llu 触摸 %llu→%llu 选熊猫 %d",
+                  gHooked, gSentFrames, gEmptyReplies, gSkipped, gTouchPackets, gTouchInjected, gPandaChosen ? 1 : 0);
+            if (gWidth > 0) NSLog(@"[熊猫] 画面 %.0f x %.0f", gWidth, gHeight);
+        }
+    });''',
+     '''    /* 观察模式：样本计数全是 0，不再周期性刷屏 */''',
+     'mute-samples')
+
 open(P, 'w', encoding='utf-8').write(s)
 print('已打补丁 %d 处: %s' % (len(done), ', '.join(done)))
