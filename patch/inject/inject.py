@@ -1,27 +1,49 @@
 #!/usr/bin/env python3
-"""给 Mach-O 可执行文件加 LC_LOAD_DYLIB：@executable_path/Frameworks/<name>"""
-import sys
-import lief
+# 在 Mach-O 头部空隙里原地插入一条 LC_LOAD_DYLIB，不移动任何段数据、不重写符号表
+import struct, sys
 
-binary_path, dylib_name = sys.argv[1], sys.argv[2]
-install = '@executable_path/Frameworks/' + dylib_name
+DYLIB = "@executable_path/Frameworks/libYilian.dylib"
 
-b = lief.parse(binary_path)
-if b is None:
-    raise SystemExit('解析失败: ' + binary_path)
 
-existing = {c.name for c in b.libraries}
-if install in existing:
-    print('已存在，跳过:', install)
-    sys.exit(0)
+def align8(n):
+    return (n + 7) & ~7
 
-b.add_library(install)
-for c in b.commands:
-    if isinstance(c, lief.MachO.DylibCommand) and c.name == install:
-        c.timestamp = 2
 
-b.write(binary_path)
-print('已注入:', install)
-after = [c.name for c in lief.parse(binary_path).libraries]
-print('当前依赖:', len(after))
-print('包含:', install in after)
+def main(exe):
+    data = bytearray(open(exe, "rb").read())
+    magic, cpu, sub, ft, ncmds, sizeofcmds, flags, res = struct.unpack_from("<IiiIIIII", data, 0)
+    if magic != 0xFEEDFACF:
+        print("不是 64 位 Mach-O: %x" % magic); sys.exit(1)
+
+    off = 32
+    limit = None
+    for _ in range(ncmds):
+        cmd, cmdsize = struct.unpack_from("<II", data, off)
+        if cmd == 0x19:
+            segname = bytes(data[off + 8:off + 24]).split(b"\0")[0]
+            if segname == b"__TEXT":
+                sec_off = struct.unpack_from("<I", data, off + 72 + 48)[0]
+                limit = sec_off
+                break
+        off += cmdsize
+    if limit is None:
+        print("没找到 __TEXT"); sys.exit(1)
+
+    name = DYLIB.encode() + b"\0"
+    cmdsize = align8(24 + len(name))
+    lc = bytearray(cmdsize)
+    struct.pack_into("<IIIIII", lc, 0, 0x0C, cmdsize, 24, 2, 0x10000, 0x10000)
+    lc[24:24 + len(name)] = name
+
+    end = 32 + sizeofcmds
+    if end + cmdsize > limit:
+        print("头部空隙不足: need=%d limit=%d" % (end + cmdsize, limit)); sys.exit(1)
+
+    data[end:end + cmdsize] = lc
+    struct.pack_into("<II", data, 16, ncmds + 1, sizeofcmds + cmdsize)
+    open(exe, "wb").write(data)
+    print("OK 注入 %s  cmdsize=%d  头部占用 %d/%d  文件仍 %d 字节" % (DYLIB, cmdsize, end + cmdsize, limit, len(data)))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else "w/Payload/TDSCarKit.app/TDSCarKit")
