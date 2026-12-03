@@ -1,85 +1,69 @@
-#pragma mark - 媒体旁路：壳的 H.264 编码帧 → 10921
+#pragma mark - 媒体旁路：壳的 H.264 编码帧 → 亿连 10710（帧源换掉，编码参数不动）
 #include <VideoToolbox/VideoToolbox.h>
 #include <CoreMedia/CoreMedia.h>
 #include <stdlib.h>
 #include <string.h>
 
-volatile int gYLMediaFd = -1;
-volatile int gYLShellSent = 0;
+void YLElinkSetFrame(const uint8_t *p, size_t n, int key);
+
 static volatile int gYLFrames = 0;
-static volatile int gYLSends = 0;
 static uint8_t gYLSPS[64];
 static size_t gYLSPSLen = 0;
 static uint8_t gYLPPS[64];
 static size_t gYLPPSLen = 0;
 
-static void YLMediaWrite(const uint8_t *p, size_t n, int key) {
-    int fd = gYLMediaFd;
-    if (fd < 0 || n == 0 || n > 900000) return;
-    size_t total = 16 + n;
-    uint8_t *b = (uint8_t *)malloc(total);
-    if (!b) return;
-    b[0] = 0x40; b[1] = 0x00;             /* type */
-    b[2] = 0x01; b[3] = 0x00;             /* flag = 1（与抓包媒体帧一致） */
-    b[4] = (uint8_t)total;
-    b[5] = (uint8_t)(total >> 8);
-    b[6] = (uint8_t)(total >> 16);
-    b[7] = (uint8_t)(total >> 24);
-    b[8] = 0x70; b[9] = 0x10; b[10] = 0x01; b[11] = 0x00;  /* mix 0x00011070 */
-    b[12] = b[13] = b[14] = b[15] = 0;
-    memcpy(b + 16, p, n);
-    size_t off = 0;
-    int ok = 1;
-    while (off < total) {
-        long w = (long)yl_raw_syscall(SYS_sendto, fd, b + off, total - off, 0, (void *)0, 0);
-        if (w <= 0) { ok = 0; break; }
-        off += (size_t)w;
-    }
-    free(b);
-    gYLSends++;
-    if (gYLSends <= 3 || gYLSends % 60 == 0)
-        NSLog(@"[媒体] 发送 #%d %zuB key=%d ok=%d", gYLSends, n, key, ok);
-}
-
-static void YLMediaParams(void) {
-    if (gYLSPSLen == 0) return;
-    uint8_t buf[160];
-    size_t k = 0;
-    const uint8_t sc[4] = {0x00, 0x00, 0x00, 0x01};
-    memcpy(buf + k, sc, 4); k += 4;
-    memcpy(buf + k, gYLSPS, gYLSPSLen); k += gYLSPSLen;
-    if (gYLPPSLen) {
-        memcpy(buf + k, sc, 4); k += 4;
-        memcpy(buf + k, gYLPPS, gYLPPSLen); k += gYLPPSLen;
-    }
-    YLMediaWrite(buf, k, 1);
-}
-
-/* AVCC(4字节长度前缀) → Annex-B，并顺带抓参数集 */
+/* AVCC(4字节长度前缀) 或已经是 Annex-B，统一成 Annex-B；关键帧前把 SPS/PPS 塞上 */
 static void YLMediaEmit(const uint8_t *p, size_t n) {
     if (n < 5 || n > 900000) return;
-    uint8_t *out = (uint8_t *)malloc(n + 64);
+    uint8_t *out = (uint8_t *)malloc(n + 256);
     if (!out) return;
-    size_t o = 0, i = 0;
-    int first = 1, key = 0;
-    while (i + 4 <= n) {
-        uint32_t l = ((uint32_t)p[i] << 24) | ((uint32_t)p[i + 1] << 16) |
-                     ((uint32_t)p[i + 2] << 8) | (uint32_t)p[i + 3];
-        i += 4;
-        if (l == 0 || i + l > n) break;
-        if (first) {
-            int t = p[i] & 0x1f;
-            key = (t == 5);
-            if (key) YLMediaParams();
-            first = 0;
+    size_t o = 0;
+    int key = 0;
+
+    if (p[0] == 0 && p[1] == 0 && p[2] == 0 && p[3] == 1) {
+        key = ((p[4] & 0x1f) == 5);
+        memcpy(out, p, n);
+        o = n;
+    } else {
+        size_t i = 0;
+        int first = 1;
+        while (i + 4 <= n) {
+            uint32_t l = ((uint32_t)p[i] << 24) | ((uint32_t)p[i + 1] << 16) |
+                         ((uint32_t)p[i + 2] << 8) | (uint32_t)p[i + 3];
+            i += 4;
+            if (l == 0 || i + l > n) break;
+            if (first) {
+                key = ((p[i] & 0x1f) == 5);
+                first = 0;
+            }
+            if (o + 4 + l > n + 256) break;
+            out[o++] = 0x00; out[o++] = 0x00; out[o++] = 0x00; out[o++] = 0x01;
+            memcpy(out + o, p + i, l);
+            o += l;
+            i += l;
         }
-        if (o + 4 + l > n + 64) break;
-        out[o++] = 0x00; out[o++] = 0x00; out[o++] = 0x00; out[o++] = 0x01;
-        memcpy(out + o, p + i, l);
-        o += l;
-        i += l;
+        if (o == 0) { free(out); return; }
     }
-    if (o > 0) YLMediaWrite(out, o, key);
+
+    if (key && gYLSPSLen > 0) {
+        uint8_t *tmp = (uint8_t *)malloc(o + 192);
+        if (tmp) {
+            size_t k = 0;
+            tmp[k++] = 0x00; tmp[k++] = 0x00; tmp[k++] = 0x00; tmp[k++] = 0x01;
+            memcpy(tmp + k, gYLSPS, gYLSPSLen); k += gYLSPSLen;
+            if (gYLPPSLen > 0) {
+                tmp[k++] = 0x00; tmp[k++] = 0x00; tmp[k++] = 0x00; tmp[k++] = 0x01;
+                memcpy(tmp + k, gYLPPS, gYLPPSLen); k += gYLPPSLen;
+            }
+            memcpy(tmp + k, out, o);
+            k += o;
+            free(out);
+            out = tmp;
+            o = k;
+        }
+    }
+
+    YLElinkSetFrame(out, o, key);
     free(out);
 }
 
@@ -91,12 +75,14 @@ static void YLMediaGrabParams(CMSampleBufferRef sb) {
     size_t sl = 0, pl = 0;
     if (CMVideoFormatDescriptionGetH264ParameterSetAtIndex(fd, 0, &sps, &sl, NULL, &cnt) != 0) return;
     if (sps && sl > 0 && sl <= sizeof(gYLSPS)) {
-        memcpy(gYLSPS, sps, sl); gYLSPSLen = sl;
+        memcpy(gYLSPS, sps, sl);
+        gYLSPSLen = sl;
     }
     if (cnt > 1 &&
         CMVideoFormatDescriptionGetH264ParameterSetAtIndex(fd, 1, &pps, &pl, NULL, NULL) == 0 &&
         pps && pl > 0 && pl <= sizeof(gYLPPS)) {
-        memcpy(gYLPPS, pps, pl); gYLPPSLen = pl;
+        memcpy(gYLPPS, pps, pl);
+        gYLPPSLen = pl;
     }
 }
 
@@ -113,11 +99,9 @@ static void yl_vtcb(void *ref, void *src, OSStatus st, VTEncodeInfoFlags fl, CMS
             char *p = NULL;
             if (CMBlockBufferGetDataPointer(bb, 0, NULL, &len, &p) == 0 && p && len > 0) {
                 if (gYLFrames <= 3 || gYLFrames % 90 == 0)
-                    NSLog(@"[媒体] 编码帧 #%d %zuB 10921fd=%d 壳已发=%d",
-                          gYLFrames, len, gYLMediaFd, gYLShellSent);
+                    NSLog(@"[媒体] 编码帧 #%d %zuB", gYLFrames, len);
                 YLMediaGrabParams(sb);
-                if (gYLMediaFd >= 0 && !gYLShellSent)
-                    YLMediaEmit((const uint8_t *)p, len);
+                YLMediaEmit((const uint8_t *)p, len);
             }
         }
     }
