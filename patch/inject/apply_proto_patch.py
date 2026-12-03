@@ -1,1 +1,209 @@
-PLACEHOLDER_APPLY
+#!/usr/bin/env python3
+"""把驾驶伴侣 13.4.0 的真机协议补进 1.0.5 壳的注入层：
+1) 10930 注册（包名 com.carbit.edrive.neutral），让车机知道手机 IP
+2) 10922 握手修正：0x0000→0x0001、0x0010→0x0020（真机实测回包）
+每一步替换都断言命中且唯一，命中异常直接退出，不产出包。
+"""
+import sys
+
+P = 'patch/inject/libYilian.m'
+s = open(P, encoding='utf-8').read()
+done = []
+
+
+def must(old, new, tag):
+    global s
+    c = s.count(old)
+    if c != 1:
+        sys.exit('锚点异常[%s] 命中 %d 次（应为 1）: %r' % (tag, c, old[:70]))
+    s = s.replace(old, new, 1)
+    done.append(tag)
+
+
+# 1) 头文件
+must('#import <math.h>',
+     '#import <math.h>\n#import <ifaddrs.h>\n#import <net/if.h>\n#import <fcntl.h>\n#import <sys/select.h>',
+     'includes')
+
+# 1b) 文件日志双写：NSLog 同时落到 /var/mobile/Documents/panda-r11.log
+LOG = r'''#import <sys/time.h>
+
+#pragma mark - 文件日志（NSLog 双写，r11）
+
+static pthread_mutex_t gYLLogLock = PTHREAD_MUTEX_INITIALIZER;
+static FILE *gYLLogFp = NULL;
+static int gYLLogTried = 0;
+
+static void YLLogOpenLocked(void) {
+    if (gYLLogTried) return;
+    gYLLogTried = 1;
+    gYLLogFp = fopen("/var/mobile/Documents/panda-r11.log", "a");
+    if (!gYLLogFp) {
+        NSString *dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents"];
+        [[NSFileManager defaultManager] createDirectoryAtPath:dir
+                                  withIntermediateDirectories:YES attributes:nil error:nil];
+        NSString *p = [dir stringByAppendingPathComponent:@"panda-r11.log"];
+        gYLLogFp = fopen(p.UTF8String, "a");
+    }
+    if (gYLLogFp) {
+        fprintf(gYLLogFp, "\n===== r11 启动 pid=%d =====\n", (int)getpid());
+        fflush(gYLLogFp);
+    }
+}
+
+static void YLFileLog(NSString *msg) {
+    pthread_mutex_lock(&gYLLogLock);
+    YLLogOpenLocked();
+    if (gYLLogFp) {
+        struct timeval tv;
+        gettimeofday(&tv, NULL);
+        struct tm tmv;
+        localtime_r(&tv.tv_sec, &tmv);
+        fprintf(gYLLogFp, "%02d:%02d:%02d.%03d %s\n",
+                tmv.tm_hour, tmv.tm_min, tmv.tm_sec,
+                (int)(tv.tv_usec / 1000), msg.UTF8String);
+        fflush(gYLLogFp);
+    }
+    pthread_mutex_unlock(&gYLLogLock);
+}
+
+static void YLNSLog(NSString *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    NSString *msg = [[NSString alloc] initWithFormat:fmt arguments:ap];
+    va_end(ap);
+    NSLog(@"%@", msg);
+    YLFileLog(msg);
+}
+
+#define NSLog(fmt, ...) YLNSLog(fmt, ##__VA_ARGS__)
+'''
+
+must('#import <sys/select.h>', '#import <sys/select.h>\n' + LOG, 'file-log')
+
+# 2) 10922 握手：插入 0x0000 / 0x0010 两个真机应答分支
+must(r'''            } else {
+                uint16_t rt = (uint16_t)(type + 1);''',
+     r'''            } else if (type == 0x0000) {
+                const uint8_t t01[16] = {0x01, 0x00, 0x01, 0x00, 0x10, 0x00, 0x00, 0x00,
+                                         0x11, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00};
+                YLWriteAll(c, t01, 16);
+                NSLog(@"[熊猫] 10922 hello → 0x01");
+            } else if (type == 0x0010) {
+                const uint8_t t20[16] = {0x20, 0x00, 0x00, 0x70, 0x10, 0x00, 0x00, 0x00,
+                                         0x30, 0x00, 0x00, 0x70, 0x00, 0x00, 0x00, 0x00};
+                YLWriteAll(c, t20, 16);
+                NSLog(@"[熊猫] 10922 HU %uB → 0x20", rest);
+            } else {
+                uint16_t rt = (uint16_t)(type + 1);''',
+     'handshake')
+
+# 3) 注册线程，插在 YLEcpThread 之前
+REG = r'''#pragma mark - 10930 注册
+
+static NSString *YLWiFiIP(void) {
+    struct ifaddrs *ifa = NULL;
+    NSString *ret = nil;
+    if (getifaddrs(&ifa) != 0) return nil;
+    for (struct ifaddrs *p = ifa; p; p = p->ifa_next) {
+        if (!p->ifa_addr || p->ifa_addr->sa_family != AF_INET) continue;
+        if (!(p->ifa_flags & IFF_UP) || (p->ifa_flags & IFF_LOOPBACK)) continue;
+        const char *nm = p->ifa_name ? p->ifa_name : "";
+        if (strncmp(nm, "en", 2) != 0) continue;
+        char buf[INET_ADDRSTRLEN] = {0};
+        struct sockaddr_in *sin = (struct sockaddr_in *)p->ifa_addr;
+        inet_ntop(AF_INET, &sin->sin_addr, buf, sizeof(buf));
+        ret = [NSString stringWithUTF8String:buf];
+        break;
+    }
+    freeifaddrs(ifa);
+    return ret;
+}
+
+static int YLConnectTo(const char *ip, uint16_t port, int ms) {
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) return -1;
+    int fl = fcntl(fd, F_GETFL, 0);
+    fcntl(fd, F_SETFL, fl | O_NONBLOCK);
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_port = htons(port);
+    inet_pton(AF_INET, ip, &a.sin_addr);
+    int r = connect(fd, (struct sockaddr *)&a, sizeof(a));
+    if (r < 0 && errno != EINPROGRESS) { close(fd); return -1; }
+    if (r < 0) {
+        fd_set w; FD_ZERO(&w); FD_SET(fd, &w);
+        struct timeval tv; tv.tv_sec = ms / 1000; tv.tv_usec = (ms % 1000) * 1000;
+        if (select(fd + 1, NULL, &w, NULL, &tv) <= 0) { close(fd); return -1; }
+        int err = 0; socklen_t l = sizeof(err);
+        if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &l) < 0 || err) { close(fd); return -1; }
+    }
+    fcntl(fd, F_SETFL, fl);
+    return fd;
+}
+
+static void *YLRegisterThread(void *arg) {
+    static const char kJson[] =
+        "{\n  \"packageName\" : \"com.carbit.edrive.neutral\",\n  \"phoneType\" : \"iOS\"\n}";
+    const size_t jl = sizeof(kJson) - 1;
+    uint8_t pkt[160];
+    memset(pkt, 0, 16);
+    pkt[0] = 0x10; pkt[3] = 0x70;
+    uint32_t total = (uint32_t)(16 + jl);
+    memcpy(pkt + 4, &total, 4);
+    pkt[8] = (uint8_t)(jl & 0xFF); pkt[11] = 0x70;
+    memcpy(pkt + 16, kJson, jl);
+    for (;;) {
+        @autoreleasepool {
+            NSString *my = YLWiFiIP();
+            NSArray<NSString *> *q = my.length ? [my componentsSeparatedByString:@"."] : nil;
+            if (q.count == 4) {
+                NSString *pfx = [NSString stringWithFormat:@"%@.%@.%@.", q[0], q[1], q[2]];
+                NSArray<NSString *> *cand = @[@"1", @"2", @"254", @"100", @"10"];
+                for (NSString *last in cand) {
+                    NSString *ip = [pfx stringByAppendingString:last];
+                    int fd = YLConnectTo(ip.UTF8String, 10930, 350);
+                    if (fd < 0) continue;
+                    NSLog(@"[熊猫] 10930 命中 %@（本机 %@）", ip, my);
+                    YLWriteAll(fd, pkt, 16 + jl);
+                    uint8_t buf[8192];
+                    int idle = 0;
+                    while (idle < 6) {
+                        fd_set rs; FD_ZERO(&rs); FD_SET(fd, &rs);
+                        struct timeval tv; tv.tv_sec = 1; tv.tv_usec = 0;
+                        if (select(fd + 1, &rs, NULL, NULL, &tv) <= 0) { idle++; continue; }
+                        ssize_t got = read(fd, buf, sizeof(buf));
+                        if (got <= 0) break;
+                        idle = 0;
+                        NSLog(@"[熊猫] 10930 回 %ldB", (long)got);
+                    }
+                    static const char kXml[] =
+                        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                        "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
+                        "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+                        "<plist version=\"1.0\"><dict></dict></plist>";
+                    YLWriteAll(fd, kXml, sizeof(kXml) - 1);
+                    NSLog(@"[熊猫] 10930 清单已发");
+                    close(fd);
+                    break;
+                }
+            }
+        }
+        sleep(20);
+    }
+    return NULL;
+}
+
+static void *YLEcpThread(void *arg) {'''
+
+must('static void *YLEcpThread(void *arg) {', REG, 'register-thread')
+
+# 4) 启动注册线程
+must('    pthread_create(&t, NULL, YLEcpThread, NULL);',
+     '    pthread_create(&t, NULL, YLEcpThread, NULL);\n'
+     '    pthread_create(&t, NULL, YLRegisterThread, NULL);',
+     'start-register')
+
+open(P, 'w', encoding='utf-8').write(s)
+print('已打补丁 %d 处: %s' % (len(done), ', '.join(done)))
