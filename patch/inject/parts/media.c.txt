@@ -70,16 +70,15 @@ static void YLMediaEmit(const uint8_t *p, size_t n) {
 static void YLMediaGrabParams(CMSampleBufferRef sb) {
     CMFormatDescriptionRef fd = CMSampleBufferGetFormatDescription(sb);
     if (!fd) return;
-    size_t cnt = 0;
+    int nal = 0;
     const uint8_t *sps = NULL, *pps = NULL;
     size_t sl = 0, pl = 0;
-    if (CMVideoFormatDescriptionGetH264ParameterSetAtIndex(fd, 0, &sps, &sl, NULL, &cnt) != 0) return;
+    if (CMVideoFormatDescriptionGetH264ParameterSetAtIndex(fd, 0, &sps, &sl, NULL, &nal) != 0) return;
     if (sps && sl > 0 && sl <= sizeof(gYLSPS)) {
         memcpy(gYLSPS, sps, sl);
         gYLSPSLen = sl;
     }
-    if (cnt > 1 &&
-        CMVideoFormatDescriptionGetH264ParameterSetAtIndex(fd, 1, &pps, &pl, NULL, NULL) == 0 &&
+    if (CMVideoFormatDescriptionGetH264ParameterSetAtIndex(fd, 1, &pps, &pl, NULL, &nal) == 0 &&
         pps && pl > 0 && pl <= sizeof(gYLPPS)) {
         memcpy(gYLPPS, pps, pl);
         gYLPPSLen = pl;
