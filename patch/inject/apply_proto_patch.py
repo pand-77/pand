@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """把驾驶伴侣 13.4.0 的真机协议补进 1.0.5 壳的注入层：
-1) 10930 注册（包名 com.carbit.edrive.neutral），让车机知道手机 IP；长连接 + 回应 hello/HU
+1) 10930 注册（包名 com.carbit.edrive.neutral），让车机知道手机 IP
 2) 10922 握手修正：0x0000→0x0001、0x0010→0x0020（真机实测回包）
-3) 日志双写文件 + 屏幕状态条，便于真机定位
 每一步替换都断言命中且唯一，命中异常直接退出，不产出包。
 """
 import sys
@@ -28,6 +27,8 @@ must('#import <math.h>',
 
 # 1b) 文件日志双写：NSLog 同时落到 /var/mobile/Documents/panda-r11.log
 LOG = r'''#import <sys/time.h>
+#import <net/route.h>
+#import <sys/sysctl.h>
 
 #pragma mark - 文件日志（NSLog 双写，r11）
 
@@ -49,11 +50,8 @@ static void YLLogOpenLocked(void) {
         NSString *p = [dir stringByAppendingPathComponent:@"panda-r11.log"];
         gYLLogFp = fopen(p.UTF8String, "a");
     }
-    if (!gYLLogFp) {
-        gYLLogFp = fopen("/tmp/panda-r11.log", "a");
-    }
     if (gYLLogFp) {
-        fprintf(gYLLogFp, "\n===== r12 启动 pid=%d =====\n", (int)getpid());
+        fprintf(gYLLogFp, "\n===== r11 启动 pid=%d =====\n", (int)getpid());
         fflush(gYLLogFp);
     }
 }
@@ -110,21 +108,57 @@ REG = r'''#pragma mark - 10930 注册
 
 static NSString *YLWiFiIP(void) {
     struct ifaddrs *ifa = NULL;
-    NSString *ret = nil;
     if (getifaddrs(&ifa) != 0) return nil;
+    NSString *best = nil;
     for (struct ifaddrs *p = ifa; p; p = p->ifa_next) {
         if (!p->ifa_addr || p->ifa_addr->sa_family != AF_INET) continue;
         if (!(p->ifa_flags & IFF_UP) || (p->ifa_flags & IFF_LOOPBACK)) continue;
         const char *nm = p->ifa_name ? p->ifa_name : "";
-        if (strncmp(nm, "en", 2) != 0) continue;
+        if (strncmp(nm, "pdp_ip", 6) == 0 || strncmp(nm, "lo", 2) == 0) continue;
         char buf[INET_ADDRSTRLEN] = {0};
         struct sockaddr_in *sin = (struct sockaddr_in *)p->ifa_addr;
         inet_ntop(AF_INET, &sin->sin_addr, buf, sizeof(buf));
-        ret = [NSString stringWithUTF8String:buf];
-        break;
+        NSString *ip = [NSString stringWithUTF8String:buf];
+        if (strncmp(nm, "en", 2) == 0) { best = ip; break; }
+        if (!best) best = ip;
     }
     freeifaddrs(ifa);
-    return ret;
+    return best;
+}
+
+static NSString *YLDefaultGateway(void) {
+    int mib[6] = {CTL_NET, PF_ROUTE, 0, AF_INET, NET_RT_FLAGS, RTF_GATEWAY};
+    size_t need = 0;
+    if (sysctl(mib, 6, NULL, &need, NULL, 0) < 0 || need == 0) return nil;
+    char *buf = (char *)malloc(need);
+    if (!buf) return nil;
+    if (sysctl(mib, 6, buf, &need, NULL, 0) < 0) { free(buf); return nil; }
+    NSString *gw = nil;
+    char *p = buf, *end = buf + need;
+    while (p + sizeof(struct rt_msghdr) <= end) {
+        struct rt_msghdr *rtm = (struct rt_msghdr *)p;
+        if (rtm->rtm_msglen < sizeof(struct rt_msghdr)) break;
+        struct sockaddr *sa = (struct sockaddr *)(rtm + 1);
+        struct sockaddr *dst = NULL, *gate = NULL;
+        for (int i = 0; i < RTAX_MAX; i++) {
+            if (!(rtm->rtm_addrs & (1 << i))) continue;
+            if (i == RTAX_DST) dst = sa;
+            if (i == RTAX_GATEWAY) gate = sa;
+            if (sa->sa_len == 0) break;
+            sa = (struct sockaddr *)((char *)sa + ((sa->sa_len + 3) & ~3));
+        }
+        if (dst && gate && dst->sa_family == AF_INET && gate->sa_family == AF_INET) {
+            struct sockaddr_in *d = (struct sockaddr_in *)dst;
+            if (d->sin_addr.s_addr == 0) {
+                char b[INET_ADDRSTRLEN] = {0};
+                inet_ntop(AF_INET, &((struct sockaddr_in *)gate)->sin_addr, b, sizeof(b));
+                gw = [NSString stringWithUTF8String:b];
+            }
+        }
+        p += rtm->rtm_msglen;
+    }
+    free(buf);
+    return gw;
 }
 
 static int YLConnectTo(const char *ip, uint16_t port, int ms) {
@@ -167,7 +201,12 @@ static void *YLRegisterThread(void *arg) {
             NSArray<NSString *> *q = my.length ? [my componentsSeparatedByString:@"."] : nil;
             if (q.count == 4) {
                 NSString *pfx = [NSString stringWithFormat:@"%@.%@.%@.", q[0], q[1], q[2]];
-                NSArray<NSString *> *cand = @[@"1", @"2", @"254", @"100", @"10"];
+                NSMutableArray<NSString *> *cand = [NSMutableArray array];
+                NSString *gw = YLDefaultGateway();
+                if (gw.length) [cand addObject:gw];
+                for (NSString *x in @[@"1", @"2", @"254", @"100", @"10"]) {
+                    if (![cand containsObject:x]) [cand addObject:x];
+                }
                 for (NSString *last in cand) {
                     NSString *ip = [pfx stringByAppendingString:last];
                     int fd = YLConnectTo(ip.UTF8String, 10930, 350);
@@ -182,7 +221,7 @@ static void *YLRegisterThread(void *arg) {
                         struct timeval tv; tv.tv_sec = 1; tv.tv_usec = 0;
                         if (select(fd + 1, &rs, NULL, NULL, &tv) <= 0) {
                             idle++;
-                            if (idle > 90) break;
+                            if (idle > 300) break;
                             continue;
                         }
                         ssize_t got = read(fd, buf, sizeof(buf));
@@ -200,6 +239,10 @@ static void *YLRegisterThread(void *arg) {
                                 "<plist version=\"1.0\"><dict></dict></plist>";
                             YLWriteAll(fd, kXml, sizeof(kXml) - 1);
                             NSLog(@"[熊猫] 10930 清单已发");
+                            const uint8_t t01[16] = {0x01, 0x00, 0x01, 0x00, 0x10, 0x00, 0x00, 0x00,
+                                                     0x11, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00};
+                            YLWriteAll(fd, t01, 16);
+                            NSLog(@"[熊猫] 10930 hello 已发");
                         }
                         if (ht == 0x0010) {
                             const uint8_t t20[16] = {0x20, 0x00, 0x00, 0x70, 0x10, 0x00, 0x00, 0x00,
@@ -249,7 +292,7 @@ static void YLStatusRefresh(void) {
         CGRect f = CGRectMake(10, win.bounds.size.height - 96, win.bounds.size.width - 20, 46);
         gYLStatus = [[UILabel alloc] initWithFrame:f];
         gYLStatus.numberOfLines = 2;
-        gYLStatus.font = [UIFont monospacedFontOfSize:10];
+        gYLStatus.font = [UIFont monospacedSystemFontOfSize:10 weight:UIFontWeightMedium];
         gYLStatus.textColor = [UIColor colorWithWhite:1.0 alpha:0.95];
         gYLStatus.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.45];
         gYLStatus.layer.cornerRadius = 6;
