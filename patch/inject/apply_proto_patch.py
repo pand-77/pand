@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """把驾驶伴侣 13.4.0 的真机协议补进 1.0.5 壳的注入层：
-1) 10930 注册（包名 com.carbit.edrive.neutral），让车机知道手机 IP；长连接 + 主动 hello
+1) 10930 注册（包名 com.carbit.edrive.neutral），让车机知道手机 IP
 2) 10922 握手修正：0x0000→0x0001、0x0010→0x0020（真机实测回包）
-3) UDP 发现取证：监听常见端口，只收不发
-4) 屏幕状态条，真机不翻文件也能看到卡在哪一层
 每一步替换都断言命中且唯一，命中异常直接退出，不产出包。
 """
 import sys
@@ -29,10 +27,8 @@ must('#import <math.h>',
 
 # 1b) 文件日志双写：NSLog 同时落到 /var/mobile/Documents/panda-r11.log
 LOG = r'''#import <sys/time.h>
-#import <net/route.h>
-#import <sys/sysctl.h>
 
-#pragma mark - 文件日志（NSLog 双写）
+#pragma mark - 文件日志（NSLog 双写，r11）
 
 static pthread_mutex_t gYLLogLock = PTHREAD_MUTEX_INITIALIZER;
 static FILE *gYLLogFp = NULL;
@@ -53,7 +49,7 @@ static void YLLogOpenLocked(void) {
         gYLLogFp = fopen(p.UTF8String, "a");
     }
     if (gYLLogFp) {
-        fprintf(gYLLogFp, "\n===== r12 启动 pid=%d =====\n", (int)getpid());
+        fprintf(gYLLogFp, "\n===== r11 启动 pid=%d =====\n", (int)getpid());
         fflush(gYLLogFp);
     }
 }
@@ -105,7 +101,7 @@ must(r'''            } else {
                 uint16_t rt = (uint16_t)(type + 1);''',
      'handshake')
 
-# 3) 注册线程 + UDP 取证线程，插在 YLEcpThread 之前
+# 3) 注册线程，插在 YLEcpThread 之前
 REG = r'''#pragma mark - 10930 注册
 
 static NSString *YLWiFiIP(void) {
@@ -128,39 +124,49 @@ static NSString *YLWiFiIP(void) {
     return best;
 }
 
-static NSString *YLDefaultGateway(void) {
-    int mib[6] = {CTL_NET, PF_ROUTE, 0, AF_INET, NET_RT_FLAGS, RTF_GATEWAY};
-    size_t need = 0;
-    if (sysctl(mib, 6, NULL, &need, NULL, 0) < 0 || need == 0) return nil;
-    char *buf = (char *)malloc(need);
-    if (!buf) return nil;
-    if (sysctl(mib, 6, buf, &need, NULL, 0) < 0) { free(buf); return nil; }
-    NSString *gw = nil;
-    char *p = buf, *end = buf + need;
-    while (p + sizeof(struct rt_msghdr) <= end) {
-        struct rt_msghdr *rtm = (struct rt_msghdr *)p;
-        if (rtm->rtm_msglen < sizeof(struct rt_msghdr)) break;
-        struct sockaddr *sa = (struct sockaddr *)(rtm + 1);
-        struct sockaddr *dst = NULL, *gate = NULL;
-        for (int i = 0; i < RTAX_MAX; i++) {
-            if (!(rtm->rtm_addrs & (1 << i))) continue;
-            if (i == RTAX_DST) dst = sa;
-            if (i == RTAX_GATEWAY) gate = sa;
-            if (sa->sa_len == 0) break;
-            sa = (struct sockaddr *)((char *)sa + ((sa->sa_len + 3) & ~3));
-        }
-        if (dst && gate && dst->sa_family == AF_INET && gate->sa_family == AF_INET) {
-            struct sockaddr_in *d = (struct sockaddr_in *)dst;
-            if (d->sin_addr.s_addr == 0) {
-                char b[INET_ADDRSTRLEN] = {0};
-                inet_ntop(AF_INET, &((struct sockaddr_in *)gate)->sin_addr, b, sizeof(b));
-                gw = [NSString stringWithUTF8String:b];
+static int YLScanSubnet(const char *pfx, char *hit, size_t hitlen) {
+    for (int base = 1; base <= 254; base += 32) {
+        int fds[32];
+        char ips[32][24];
+        int cnt = 0;
+        for (int i = 0; i < 32 && base + i <= 254; i++) {
+            snprintf(ips[cnt], sizeof(ips[cnt]), "%s.%d", pfx, base + i);
+            int fd = socket(AF_INET, SOCK_STREAM, 0);
+            if (fd < 0) continue;
+            int fl = fcntl(fd, F_GETFL, 0);
+            fcntl(fd, F_SETFL, fl | O_NONBLOCK);
+            struct sockaddr_in a;
+            memset(&a, 0, sizeof(a));
+            a.sin_family = AF_INET;
+            a.sin_port = htons(10930);
+            inet_pton(AF_INET, ips[cnt], &a.sin_addr);
+            if (connect(fd, (struct sockaddr *)&a, sizeof(a)) == 0) {
+                snprintf(hit, hitlen, "%s", ips[cnt]);
+                for (int j = 0; j < cnt; j++) close(fds[j]);
+                fcntl(fd, F_SETFL, fl);
+                return fd;
             }
+            fds[cnt] = fd;
+            cnt++;
         }
-        p += rtm->rtm_msglen;
+        if (cnt == 0) break;
+        struct timeval tv;
+        tv.tv_sec = 0;
+        tv.tv_usec = 400000;
+        select(0, NULL, NULL, NULL, &tv);
+        for (int i = 0; i < cnt; i++) {
+            int err = -1;
+            socklen_t l = sizeof(err);
+            if (getsockopt(fds[i], SOL_SOCKET, SO_ERROR, &err, &l) == 0 && err == 0) {
+                snprintf(hit, hitlen, "%s", ips[i]);
+                for (int j = 0; j < cnt; j++) if (j != i) close(fds[j]);
+                fcntl(fds[i], F_SETFL, fcntl(fds[i], F_GETFL, 0) & ~O_NONBLOCK);
+                return fds[i];
+            }
+            close(fds[i]);
+        }
     }
-    free(buf);
-    return gw;
+    return -1;
 }
 
 static int YLConnectTo(const char *ip, uint16_t port, int ms) {
@@ -186,6 +192,51 @@ static int YLConnectTo(const char *ip, uint16_t port, int ms) {
     return fd;
 }
 
+static void YLDoRegister(int fd, NSString *ip, NSString *my, const uint8_t *pkt, size_t plen) {
+    NSLog(@"[熊猫] 10930 命中 %@（本机 %@）", ip, my);
+    gRegHit = 1; gRegConn = 1; gRegRx = 0;
+    YLWriteAll(fd, pkt, plen);
+    uint8_t buf[8192];
+    int idle = 0, sentList = 0;
+    for (;;) {
+        fd_set rs; FD_ZERO(&rs); FD_SET(fd, &rs);
+        struct timeval tv; tv.tv_sec = 1; tv.tv_usec = 0;
+        if (select(fd + 1, &rs, NULL, NULL, &tv) <= 0) {
+            idle++;
+            if (idle > 300) break;
+            continue;
+        }
+        ssize_t got = read(fd, buf, sizeof(buf));
+        if (got <= 0) break;
+        idle = 0;
+        gRegRx += (uint64_t)got;
+        uint16_t ht = (got >= 2) ? (uint16_t)(buf[0] | (buf[1] << 8)) : (uint16_t)0xFFFF;
+        NSLog(@"[熊猫] 10930 收 0x%04x %ldB", ht, (long)got);
+        if (sentList == 0) {
+            sentList = 1;
+            static const char kXml[] =
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
+                "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+                "<plist version=\"1.0\"><dict></dict></plist>";
+            YLWriteAll(fd, kXml, sizeof(kXml) - 1);
+            NSLog(@"[熊猫] 10930 清单已发");
+            const uint8_t t01[16] = {0x01, 0x00, 0x01, 0x00, 0x10, 0x00, 0x00, 0x00,
+                                     0x11, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00};
+            YLWriteAll(fd, t01, 16);
+            NSLog(@"[熊猫] 10930 hello 已发");
+        }
+        if (ht == 0x0010) {
+            const uint8_t t20[16] = {0x20, 0x00, 0x00, 0x70, 0x10, 0x00, 0x00, 0x00,
+                                     0x30, 0x00, 0x00, 0x70, 0x00, 0x00, 0x00, 0x00};
+            YLWriteAll(fd, t20, 16);
+            NSLog(@"[熊猫] 10930 HU → 0x20");
+        }
+    }
+    gRegConn = 0;
+    close(fd);
+}
+
 static void *YLRegisterThread(void *arg) {
     static const char kJson[] =
         "{\n  \"packageName\" : \"com.carbit.edrive.neutral\",\n  \"phoneType\" : \"iOS\"\n}";
@@ -203,59 +254,23 @@ static void *YLRegisterThread(void *arg) {
             NSArray<NSString *> *q = my.length ? [my componentsSeparatedByString:@"."] : nil;
             if (q.count == 4) {
                 NSString *pfx = [NSString stringWithFormat:@"%@.%@.%@.", q[0], q[1], q[2]];
-                NSMutableArray<NSString *> *cand = [NSMutableArray array];
-                NSString *gw = YLDefaultGateway();
-                if (gw.length) [cand addObject:gw];
-                for (NSString *x in @[@"1", @"2", @"254", @"100", @"10"]) {
-                    if (![cand containsObject:x]) [cand addObject:x];
-                }
-                for (NSString *last in cand) {
+                int hit = 0;
+                for (NSString *last in @[@"1", @"2", @"254", @"100", @"10"]) {
                     NSString *ip = [pfx stringByAppendingString:last];
                     int fd = YLConnectTo(ip.UTF8String, 10930, 350);
                     if (fd < 0) continue;
-                    NSLog(@"[熊猫] 10930 命中 %@（本机 %@）", ip, my);
-                    gRegHit = 1; gRegConn = 1; gRegRx = 0;
-                    YLWriteAll(fd, pkt, 16 + jl);
-                    uint8_t buf[8192];
-                    int idle = 0, sentList = 0;
-                    for (;;) {
-                        fd_set rs; FD_ZERO(&rs); FD_SET(fd, &rs);
-                        struct timeval tv; tv.tv_sec = 1; tv.tv_usec = 0;
-                        if (select(fd + 1, &rs, NULL, NULL, &tv) <= 0) {
-                            idle++;
-                            if (idle > 300) break;
-                            continue;
-                        }
-                        ssize_t got = read(fd, buf, sizeof(buf));
-                        if (got <= 0) break;
-                        idle = 0;
-                        gRegRx += (uint64_t)got;
-                        uint16_t ht = (got >= 2) ? (uint16_t)(buf[0] | (buf[1] << 8)) : (uint16_t)0xFFFF;
-                        NSLog(@"[熊猫] 10930 收 0x%04x %ldB", ht, (long)got);
-                        if (sentList == 0) {
-                            sentList = 1;
-                            static const char kXml[] =
-                                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-                                "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
-                                "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
-                                "<plist version=\"1.0\"><dict></dict></plist>";
-                            YLWriteAll(fd, kXml, sizeof(kXml) - 1);
-                            NSLog(@"[熊猫] 10930 清单已发");
-                            const uint8_t t01[16] = {0x01, 0x00, 0x01, 0x00, 0x10, 0x00, 0x00, 0x00,
-                                                     0x11, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00};
-                            YLWriteAll(fd, t01, 16);
-                            NSLog(@"[熊猫] 10930 hello 已发");
-                        }
-                        if (ht == 0x0010) {
-                            const uint8_t t20[16] = {0x20, 0x00, 0x00, 0x70, 0x10, 0x00, 0x00, 0x00,
-                                                     0x30, 0x00, 0x00, 0x70, 0x00, 0x00, 0x00, 0x00};
-                            YLWriteAll(fd, t20, 16);
-                            NSLog(@"[熊猫] 10930 HU → 0x20");
-                        }
-                    }
-                    gRegConn = 0;
-                    close(fd);
+                    hit = 1;
+                    YLDoRegister(fd, ip, my, pkt, 16 + jl);
                     break;
+                }
+                if (!hit) {
+                    char h[24] = {0};
+                    int fd = YLScanSubnet(pfx.UTF8String, h, sizeof(h));
+                    if (fd >= 0) {
+                        YLDoRegister(fd, [NSString stringWithUTF8String:h], my, pkt, 16 + jl);
+                    } else {
+                        NSLog(@"[熊猫] 10930 %@0/24 全段未命中", pfx);
+                    }
                 }
             }
         }

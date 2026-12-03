@@ -40,6 +40,7 @@ jobs:
       - name: 编 dylib
         run: |
           set -eux
+          set -o pipefail
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
           clang -arch arm64 -dynamiclib -fobjc-arc -O2 -Wno-multichar \
             -miphoneos-version-min=16.0 -isysroot "$SDK" \
@@ -57,7 +58,7 @@ jobs:
           set -x
           if [ -f libYilian.dylib ]; then
             TAG="dylib-r${{ github.run_number }}"
-            gh release create "$TAG" libYilian.dylib --title "libYilian r${{ github.run_number }}" --notes "r11：NSLog 双写 /var/mobile/Documents/panda-r11.log" || true
+            gh release create "$TAG" libYilian.dylib --title "libYilian r${{ github.run_number }}" --notes "r12：10930 长连接 + hello + 扫段注册 + UDP 监听 + 状态条" || true
           else
             echo "无 dylib，跳过"
           fi
@@ -75,7 +76,7 @@ jobs:
           mkdir -p w/Payload/TDSCarKit.app/Frameworks
           cp libYilian.dylib w/Payload/TDSCarKit.app/Frameworks/
           codesign -f -s - w/Payload/TDSCarKit.app/Frameworks/libYilian.dylib || echo "WARN dylib 签名跳过"
-          python3 -c "d=open('w/Payload/TDSCarKit.app/TDSCarKit','rb').read(); assert b'@executable_path/Frameworks/libYilian.dylib' in d, 'LC_LOAD_DYLIB 未写入'; print('LC_LOAD_DYLIB 已写入')"
+          python3 -c "d=open('w/Payload/TDSCarKit.app/TDSCarKit','rb').read(); assert b'@executable_path/Frameworks/libYilian.dylib' in d, 'LC_LOAD_DYLIB 未写入'; print('LC_LOAD_DYLIB 已写入，主程序 %d 字节' % len(d))"
           BASE_ENTRIES=$(unzip -Z1 base.ipa | wc -l | tr -d ' ')
           echo "base 条目 $BASE_ENTRIES"
           cp base.ipa YilianInject.ipa
@@ -97,7 +98,7 @@ jobs:
         run: |
           set -x
           TAG="xiongmao-r${{ github.run_number }}"
-          gh release create "$TAG" YilianInject.ipa --title "熊猫 1.0.5 壳 + 亿连 · r${{ github.run_number }}" --notes "手工插 LC；libYilian：10930 注册 + 10922 握手 + 10710 视频 + 文件日志" || true
+          gh release create "$TAG" YilianInject.ipa --title "熊猫 1.0.5 壳 + 亿连 · r${{ github.run_number }}" --notes "手工插 LC；libYilian：10930 注册 + 10922 握手 + 10710 视频" || true
           gh release list | head -3
 
       - name: 诊断（不碰 git）
