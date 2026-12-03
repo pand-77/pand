@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """把驾驶伴侣 13.4.0 的真机协议补进 1.0.5 壳的注入层：
-1) 10930 注册（包名 com.carbit.edrive.neutral），让车机知道手机 IP
+1) 10930 注册（包名 com.carbit.edrive.neutral），让车机知道手机 IP；长连接 + 回应 hello/HU
 2) 10922 握手修正：0x0000→0x0001、0x0010→0x0020（真机实测回包）
+3) 日志双写文件 + 屏幕状态条，便于真机定位
 每一步替换都断言命中且唯一，命中异常直接退出，不产出包。
 """
 import sys
@@ -34,6 +35,9 @@ static pthread_mutex_t gYLLogLock = PTHREAD_MUTEX_INITIALIZER;
 static FILE *gYLLogFp = NULL;
 static int gYLLogTried = 0;
 
+static uint64_t gRegHit = 0, gRegRx = 0;
+static int gRegConn = 0;
+
 static void YLLogOpenLocked(void) {
     if (gYLLogTried) return;
     gYLLogTried = 1;
@@ -45,8 +49,11 @@ static void YLLogOpenLocked(void) {
         NSString *p = [dir stringByAppendingPathComponent:@"panda-r11.log"];
         gYLLogFp = fopen(p.UTF8String, "a");
     }
+    if (!gYLLogFp) {
+        gYLLogFp = fopen("/tmp/panda-r11.log", "a");
+    }
     if (gYLLogFp) {
-        fprintf(gYLLogFp, "\n===== r11 启动 pid=%d =====\n", (int)getpid());
+        fprintf(gYLLogFp, "\n===== r12 启动 pid=%d =====\n", (int)getpid());
         fflush(gYLLogFp);
     }
 }
@@ -166,25 +173,42 @@ static void *YLRegisterThread(void *arg) {
                     int fd = YLConnectTo(ip.UTF8String, 10930, 350);
                     if (fd < 0) continue;
                     NSLog(@"[熊猫] 10930 命中 %@（本机 %@）", ip, my);
+                    gRegHit = 1; gRegConn = 1; gRegRx = 0;
                     YLWriteAll(fd, pkt, 16 + jl);
                     uint8_t buf[8192];
-                    int idle = 0;
-                    while (idle < 6) {
+                    int idle = 0, sentList = 0;
+                    for (;;) {
                         fd_set rs; FD_ZERO(&rs); FD_SET(fd, &rs);
                         struct timeval tv; tv.tv_sec = 1; tv.tv_usec = 0;
-                        if (select(fd + 1, &rs, NULL, NULL, &tv) <= 0) { idle++; continue; }
+                        if (select(fd + 1, &rs, NULL, NULL, &tv) <= 0) {
+                            idle++;
+                            if (idle > 90) break;
+                            continue;
+                        }
                         ssize_t got = read(fd, buf, sizeof(buf));
                         if (got <= 0) break;
                         idle = 0;
-                        NSLog(@"[熊猫] 10930 回 %ldB", (long)got);
+                        gRegRx += (uint64_t)got;
+                        uint16_t ht = (got >= 2) ? (uint16_t)(buf[0] | (buf[1] << 8)) : (uint16_t)0xFFFF;
+                        NSLog(@"[熊猫] 10930 收 0x%04x %ldB", ht, (long)got);
+                        if (sentList == 0) {
+                            sentList = 1;
+                            static const char kXml[] =
+                                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                                "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
+                                "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+                                "<plist version=\"1.0\"><dict></dict></plist>";
+                            YLWriteAll(fd, kXml, sizeof(kXml) - 1);
+                            NSLog(@"[熊猫] 10930 清单已发");
+                        }
+                        if (ht == 0x0010) {
+                            const uint8_t t20[16] = {0x20, 0x00, 0x00, 0x70, 0x10, 0x00, 0x00, 0x00,
+                                                     0x30, 0x00, 0x00, 0x70, 0x00, 0x00, 0x00, 0x00};
+                            YLWriteAll(fd, t20, 16);
+                            NSLog(@"[熊猫] 10930 HU → 0x20");
+                        }
                     }
-                    static const char kXml[] =
-                        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-                        "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
-                        "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
-                        "<plist version=\"1.0\"><dict></dict></plist>";
-                    YLWriteAll(fd, kXml, sizeof(kXml) - 1);
-                    NSLog(@"[熊猫] 10930 清单已发");
+                    gRegConn = 0;
                     close(fd);
                     break;
                 }
@@ -204,6 +228,58 @@ must('    pthread_create(&t, NULL, YLEcpThread, NULL);',
      '    pthread_create(&t, NULL, YLEcpThread, NULL);\n'
      '    pthread_create(&t, NULL, YLRegisterThread, NULL);',
      'start-register')
+
+# 5) 屏幕状态条
+STATUS = r'''#pragma mark - 状态条（r12）
+
+static UILabel *gYLStatus = nil;
+
+static void YLStatusRefresh(void) {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{ YLStatusRefresh(); });
+        return;
+    }
+    UIWindow *win = nil;
+    for (UIWindow *w in UIApplication.sharedApplication.windows) {
+        if (w.isKeyWindow) { win = w; break; }
+    }
+    if (!win) win = UIApplication.sharedApplication.windows.firstObject;
+    if (!win) return;
+    if (!gYLStatus) {
+        CGRect f = CGRectMake(10, win.bounds.size.height - 96, win.bounds.size.width - 20, 46);
+        gYLStatus = [[UILabel alloc] initWithFrame:f];
+        gYLStatus.numberOfLines = 2;
+        gYLStatus.font = [UIFont monospacedFontOfSize:10];
+        gYLStatus.textColor = [UIColor colorWithWhite:1.0 alpha:0.95];
+        gYLStatus.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.45];
+        gYLStatus.layer.cornerRadius = 6;
+        gYLStatus.clipsToBounds = YES;
+        gYLStatus.userInteractionEnabled = NO;
+        [win addSubview:gYLStatus];
+    }
+    gYLStatus.text = [NSString stringWithFormat:@"10710 %@ 推%llu\n10922 %@ | 10930 %@ 收%lluB",
+                      gVideoFd >= 0 ? @"已连" : @"监听", gSentFrames,
+                      gEcpFd >= 0 ? @"已连" : @"监听",
+                      gRegHit ? (gRegConn ? @"已连" : @"断开") : @"未命中", gRegRx];
+}
+
+static void YLStartServers(void) {'''
+
+must('static void YLStartServers(void) {', STATUS, 'status-bar')
+
+must('''    dispatch_async(dispatch_get_global_queue(0, 0), ^{
+        for (;;) {
+            sleep(5);''',
+     '''    dispatch_async(dispatch_get_global_queue(0, 0), ^{
+        for (;;) {
+            sleep(1);
+            YLStatusRefresh();
+        }
+    });
+    dispatch_async(dispatch_get_global_queue(0, 0), ^{
+        for (;;) {
+            sleep(5);''',
+     'status-tick')
 
 open(P, 'w', encoding='utf-8').write(s)
 print('已打补丁 %d 处: %s' % (len(done), ', '.join(done)))
