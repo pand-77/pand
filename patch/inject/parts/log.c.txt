@@ -1,0 +1,61 @@
+#import <sys/stat.h>
+#import <sys/time.h>
+
+#pragma mark - 文件日志（NSLog 双写 + 进程内缓冲）
+
+static pthread_mutex_t gYLLogLock = PTHREAD_MUTEX_INITIALIZER;
+static FILE *gYLLogFp = NULL;
+static int gYLLogTried = 0;
+static NSMutableArray *gYLLogBuf = nil;
+
+static uint64_t gRegHit = 0, gRegRx = 0, gEcpRx = 0;
+static int gRegConn = 0;
+
+static void YLLogOpenLocked(void) {
+    if (gYLLogTried) return;
+    gYLLogTried = 1;
+    mkdir("/var/mobile/Media", 0755);
+    mkdir("/var/mobile/Media/PandaLog", 0755);
+    gYLLogFp = fopen("/var/mobile/Media/PandaLog/panda.log", "a");
+    if (!gYLLogFp) {
+        NSString *dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents"];
+        [[NSFileManager defaultManager] createDirectoryAtPath:dir
+                                  withIntermediateDirectories:YES attributes:nil error:nil];
+        NSString *p = [dir stringByAppendingPathComponent:@"panda.log"];
+        gYLLogFp = fopen(p.UTF8String, "a");
+    }
+    if (gYLLogFp) {
+        fprintf(gYLLogFp, "\n===== 启动 pid=%d =====\n", (int)getpid());
+        fflush(gYLLogFp);
+    }
+}
+
+static void YLFileLog(NSString *msg) {
+    pthread_mutex_lock(&gYLLogLock);
+    YLLogOpenLocked();
+    if (!gYLLogBuf) gYLLogBuf = [NSMutableArray arrayWithCapacity:512];
+    [gYLLogBuf addObject:(msg.length > 160 ? [msg substringToIndex:160] : msg)];
+    if (gYLLogBuf.count > 500) [gYLLogBuf removeObjectAtIndex:0];
+    if (gYLLogFp) {
+        struct timeval tv;
+        gettimeofday(&tv, NULL);
+        struct tm tmv;
+        localtime_r(&tv.tv_sec, &tmv);
+        fprintf(gYLLogFp, "%02d:%02d:%02d.%03d %s\n",
+                tmv.tm_hour, tmv.tm_min, tmv.tm_sec,
+                (int)(tv.tv_usec / 1000), msg.UTF8String);
+        fflush(gYLLogFp);
+    }
+    pthread_mutex_unlock(&gYLLogLock);
+}
+
+static void YLNSLog(NSString *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    NSString *msg = [[NSString alloc] initWithFormat:fmt arguments:ap];
+    va_end(ap);
+    NSLog(@"%@", msg);
+    YLFileLog(msg);
+}
+
+#define NSLog(fmt, ...) YLNSLog(fmt, ##__VA_ARGS__)

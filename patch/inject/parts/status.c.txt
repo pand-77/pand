@@ -1,0 +1,63 @@
+#pragma mark - 状态条 + 日志面板
+
+static UILabel *gYLStatus = nil;
+static UITextView *gYLLogView = nil;
+
+static void YLLogPanelRefresh(void) {
+    if (!gYLLogView) return;
+    NSArray *arr = nil;
+    pthread_mutex_lock(&gYLLogLock);
+    arr = gYLLogBuf ? [gYLLogBuf copy] : nil;
+    pthread_mutex_unlock(&gYLLogLock);
+    if (!arr.count) return;
+    NSUInteger n = arr.count, from = n > 40 ? n - 40 : 0;
+    NSMutableString *t = [NSMutableString string];
+    for (NSUInteger i = from; i < n; i++) [t appendFormat:@"%@\n", arr[i]];
+    gYLLogView.text = t;
+    [gYLLogView scrollRangeToVisible:NSMakeRange(t.length ? t.length - 1 : 0, 1)];
+}
+
+static void YLStatusRefresh(void) {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{ YLStatusRefresh(); });
+        return;
+    }
+    UIWindow *win = nil;
+    for (UIWindow *w in UIApplication.sharedApplication.windows) {
+        if (w.isKeyWindow) { win = w; break; }
+    }
+    if (!win) win = UIApplication.sharedApplication.windows.firstObject;
+    if (!win) return;
+    if (!gYLStatus) {
+        CGRect f = CGRectMake(10, win.bounds.size.height - 96, win.bounds.size.width - 20, 46);
+        gYLStatus = [[UILabel alloc] initWithFrame:f];
+        gYLStatus.numberOfLines = 2;
+        gYLStatus.font = [UIFont monospacedSystemFontOfSize:10 weight:UIFontWeightMedium];
+        gYLStatus.textColor = [UIColor colorWithWhite:1.0 alpha:0.95];
+        gYLStatus.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.45];
+        gYLStatus.layer.cornerRadius = 6;
+        gYLStatus.clipsToBounds = YES;
+        gYLStatus.userInteractionEnabled = NO;
+        [win addSubview:gYLStatus];
+    }
+    if (!gYLLogView) {
+        CGFloat wh = win.bounds.size.height;
+        gYLLogView = [[UITextView alloc] initWithFrame:CGRectMake(10, wh - 96 - 166,
+                                                                  win.bounds.size.width - 20, 148)];
+        gYLLogView.editable = NO;
+        gYLLogView.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.60];
+        gYLLogView.textColor = [UIColor colorWithWhite:1.0 alpha:0.92];
+        gYLLogView.font = [UIFont monospacedSystemFontOfSize:8 weight:UIFontWeightRegular];
+        gYLLogView.layer.cornerRadius = 6;
+        gYLLogView.clipsToBounds = YES;
+        gYLLogView.userInteractionEnabled = YES;
+        [win addSubview:gYLLogView];
+    }
+    gYLStatus.text = [NSString stringWithFormat:@"10710 %@ 推%llu\n10922 %@收%lluB | 10930 %@收%lluB",
+                      gVideoFd >= 0 ? @"已连" : @"监听", gSentFrames,
+                      gEcpFd >= 0 ? @"已连" : @"监听", gEcpRx,
+                      gRegHit ? (gRegConn ? @"已连" : @"断开") : @"未命中", gRegRx];
+    YLLogPanelRefresh();
+}
+
+static void YLStartServers(void) {
