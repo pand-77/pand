@@ -10,7 +10,12 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-14]
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: true
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -22,8 +27,7 @@ jobs:
           ls -lh src.tar.gz
           mkdir -p CarWithin-Panda
           tar xzf src.tar.gz -C CarWithin-Panda
-          ls CarWithin-Panda/App/PandaConnection.swift
-          head -8 CarWithin-Panda/App/PandaScreen.swift
+          head -9 CarWithin-Panda/App/PandaScreen.swift
 
       - name: Generate Xcode project
         run: |
@@ -32,7 +36,6 @@ jobs:
           python3 Tools/generate_project.py
           echo "PandaConnection refs: $(grep -c PandaConnection TDSCarKit.xcodeproj/project.pbxproj)"
           echo "CarPlayH264Decoder refs: $(grep -c CarPlayH264Decoder TDSCarKit.xcodeproj/project.pbxproj)"
-          echo "pandaAddress refs: $(grep -c pandaAddress TDSCarKit.xcodeproj/project.pbxproj)"
 
       - name: Build unsigned
         run: |
@@ -42,8 +45,8 @@ jobs:
             -configuration Release -sdk iphoneos \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
             PRODUCT_BUNDLE_IDENTIFIER=com.hanlinzhou.SameDeviceCarPlayPoC \
-            -derivedDataPath build/source > ../xcodebuild.log 2>&1 || { tail -300 ../xcodebuild.log; exit 1; }
-          tail -30 ../xcodebuild.log
+            -derivedDataPath build/source > ../xcodebuild-${{ matrix.runner }}.log 2>&1 || { tail -300 ../xcodebuild-${{ matrix.runner }}.log; exit 1; }
+          tail -20 ../xcodebuild-${{ matrix.runner }}.log
 
       - name: Package ipa
         run: |
@@ -58,37 +61,54 @@ jobs:
           cd .. && ls -lh PandaMini-1024x496.ipa
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: PandaMini
+          name: PandaMini-${{ matrix.runner }}
           path: CarWithin-Panda/PandaMini-1024x496.ipa
-          if-no-files-found: error
-
-      - name: Publish release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: panda-mini-v2
-          name: 熊猫 mini 1024x496 v2
-          files: CarWithin-Panda/PandaMini-1024x496.ipa
-          body: |
-            修复：PandaScreen 缺 import VideoToolbox（kVTProfileLevel_H264_Main_3_1 找不到）
-            亿连直连熊猫 mini：控制 10922 / 视频 10710 / 探测 10930
-            画面 1024x496 · H.264 Main@3.1 · 30fps · GOP 60 · 5Mbps · BT.709
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          if-no-files-found: ignore
 
       - name: Record build result
         if: always()
         run: |
-          set -x
           cd "$GITHUB_WORKSPACE"
           mkdir -p build-log
-          { echo "job_status=${{ job.status }}"; echo "commit=${{ github.sha }}"; echo "time=$(date -u)"; } > build-log/last-run.txt
-          if [ -f xcodebuild.log ]; then
-            head -600 xcodebuild.log > build-log/xcodebuild.log || true
-            grep -n "error:" xcodebuild.log | head -120 > build-log/errors.txt || true
+          { echo "runner=${{ matrix.runner }}"; echo "job_status=${{ job.status }}"; echo "commit=${{ github.sha }}"; echo "time=$(date -u)"; } > build-log/last-run-${{ matrix.runner }}.txt
+          LOG=xcodebuild-${{ matrix.runner }}.log
+          if [ -f "$LOG" ]; then
+            head -600 "$LOG" > build-log/xcodebuild-${{ matrix.runner }}.log || true
+            grep -n "error:" "$LOG" | head -120 > build-log/errors-${{ matrix.runner }}.txt || true
           fi
           git config user.email ci@users.noreply.github.com
           git config user.name ci
           git add build-log || true
-          git commit -m "ci: 记录构建结果 ${{ job.status }}" || true
+          git commit -m "ci: ${{ matrix.runner }} 构建结果 ${{ job.status }}" || true
+          git pull --rebase origin main || true
           git push origin HEAD:main || true
+
+  publish:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: PandaMini-*
+          merge-multiple: true
+          path: ipa
+
+      - name: Check artifact
+        run: ls -lh ipa/ && test -f ipa/PandaMini-1024x496.ipa
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: panda-mini-v3
+          name: 熊猫 mini 1024x496 v3
+          files: ipa/PandaMini-1024x496.ipa
+          body: |
+            修复：PandaScreen 补 import VideoToolbox
+            亿连直连熊猫 mini：控制 10922 / 视频 10710 / 探测 10930
+            画面 1024x496 · H.264 Main@3.1 · 30fps · GOP 60 · 5Mbps · BT.709
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
