@@ -18,14 +18,12 @@ jobs:
       - name: Fetch source
         run: |
           set -eux
-          curl -L --retry 3 --retry-delay 2 -o src.tar.gz "https://aka.doubaocdn.com/s/KUPfpVBjcP"
+          curl -L --retry 3 --retry-delay 2 -o src.tar.gz "https://aka.doubaocdn.com/s/O6XlLkF4gk"
           ls -lh src.tar.gz
           mkdir -p CarWithin-Panda
           tar xzf src.tar.gz -C CarWithin-Panda
           ls CarWithin-Panda/App/PandaConnection.swift
-          ls CarWithin-Panda/App/PandaOutput.swift
-          ls CarWithin-Panda/App/PandaScreen.swift
-          ls CarWithin-Panda/App/CarPlayH264Decoder.swift
+          head -8 CarWithin-Panda/App/PandaScreen.swift
 
       - name: Generate Xcode project
         run: |
@@ -68,13 +66,13 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: panda-mini-v1
-          name: 熊猫 mini 1024x496 v1
+          tag_name: panda-mini-v2
+          name: 熊猫 mini 1024x496 v2
           files: CarWithin-Panda/PandaMini-1024x496.ipa
           body: |
+            修复：PandaScreen 缺 import VideoToolbox（kVTProfileLevel_H264_Main_3_1 找不到）
             亿连直连熊猫 mini：控制 10922 / 视频 10710 / 探测 10930
             画面 1024x496 · H.264 Main@3.1 · 30fps · GOP 60 · 5Mbps · BT.709
-            身份：本机 RSA-2048 签名 HUID
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -86,8 +84,8 @@ jobs:
           mkdir -p build-log
           { echo "job_status=${{ job.status }}"; echo "commit=${{ github.sha }}"; echo "time=$(date -u)"; } > build-log/last-run.txt
           if [ -f xcodebuild.log ]; then
-            head -400 xcodebuild.log > build-log/xcodebuild.log || true
-            grep -n "error:" xcodebuild.log | head -80 > build-log/errors.txt || true
+            head -600 xcodebuild.log > build-log/xcodebuild.log || true
+            grep -n "error:" xcodebuild.log | head -120 > build-log/errors.txt || true
           fi
           git config user.email ci@users.noreply.github.com
           git config user.name ci
