@@ -22,7 +22,7 @@ jobs:
       - name: Fetch source
         run: |
           set -eux
-          curl -L --retry 3 --retry-delay 2 -o src.tar.gz "https://aka.doubaocdn.com/s/8nuwUjp8TZ"
+          curl -L --retry 3 --retry-delay 2 -o src.tar.gz "https://aka.doubaocdn.com/s/JoOsOr5WeI"
           ls -lh src.tar.gz
           rm -rf CarWithin-Panda && mkdir -p CarWithin-Panda
           tar xzf src.tar.gz -C CarWithin-Panda
@@ -32,6 +32,10 @@ jobs:
           grep -n "pandaMini" CarWithin-Panda/App/ReceiverViewController.swift
           grep -n "8 \* 1_024 \* 1_024" CarWithin-Panda/App/TailingProtocol.swift
           grep -n "case pandaMini = 100" CarWithin-Panda/App/ReceiverViewController.swift
+          grep -n "class PandaLinkTrace" CarWithin-Panda/App/PandaLinkTrace.swift
+          grep -n "helloReply" CarWithin-Panda/App/PandaConnection.swift
+          grep -n "pandaHelloMenu" CarWithin-Panda/App/ReceiverViewController.swift
+          grep -n "func readSome" CarWithin-Panda/App/TailingSocket.swift
 
       - name: Generate Xcode project
         run: |
@@ -105,13 +109,18 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: panda-mini-v12
-          name: 熊猫mini v12（修 0x10470 大帧误杀）
+          tag_name: panda-mini-v13
+          name: 熊猫mini v13（全量抓包 + 10711 首包三档）
           files: ipa/PandaMini-1024x496.ipa
           body: |
             1.0.5 底座（构建 17）· 含 MFi 身份
-            只修一处根因：车机在 0x000103e0 之后下发 0x00010470 功能命令表，单帧 80353 字节（头部 70040100 E13A0100 913E0000，xor 校验合法），控制帧长度上限原为 65536，被判非法帧、整条会话关闭。上限放宽到 8MB，按抓包原样读掉并回空 ack。
-            熊猫档改用独立 rawValue(100)，清掉旧存档残留的 12，升级后不再默认停在熊猫档。
-            其余与 v11 一致：声明 1024x516、PandaScreen 缩到 1024x496、H.264 Main@3.1、BT.709 仅熊猫生效、亿连 TCP 10922/10930/10710·10711·10810·10811。
+            v13 只加观察与首包应答，不改任何已有收发路径：
+            1. 新增 PandaLinkTrace：熊猫档每次启动写一份抓包，文件名 panda_<时间>_<档位>_s<序号>.log，单文件 32MB 分片，保留最近 20 份。
+            2. TailingSocket 加收发 tap：控制口 10922、视频口 10710/10711/10810/10811、探测口 10930 的每一笔收发作 hex 落盘（单行最多 4096 字节）。
+            3. 视频口首包三档应答（只在非 10710 口生效）：不回 / 回 4 字节空 ack / 原样回显 48 字节。10710 的拉帧路径一个字没动。
+            4. 额外监听 10920/10921，只听不答，只记日志。
+            5. 设置 → 输出设置（熊猫档）新增「视频口首包应答」和「导出熊猫抓包」。
+            跑法：选一档 → 启动投屏 → 观察车机 → 停止 → 导出抓包；三档分别跑一次，文件名不会互相覆盖。
+            其余与 v12 一致（0x10470 大帧不再误杀、pandaMini=100、1024×516 声明缩到 1024×496、H.264 Main@3.1、BT.709 仅熊猫生效）。
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
