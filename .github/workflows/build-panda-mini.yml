@@ -1,0 +1,78 @@
+name: build-panda-mini
+on:
+  push:
+    paths:
+      - '.github/workflows/build-panda-mini.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch source
+        run: |
+          set -eux
+          curl -L --retry 3 --retry-delay 2 -o src.tar.gz "https://aka.doubaocdn.com/s/KUPfpVBjcP"
+          ls -lh src.tar.gz
+          mkdir -p CarWithin-Panda
+          tar xzf src.tar.gz -C CarWithin-Panda
+          ls CarWithin-Panda/App/PandaConnection.swift
+          ls CarWithin-Panda/App/PandaOutput.swift
+          ls CarWithin-Panda/App/PandaScreen.swift
+          ls CarWithin-Panda/App/CarPlayH264Decoder.swift
+
+      - name: Generate Xcode project
+        run: |
+          set -eux
+          cd CarWithin-Panda
+          python3 Tools/generate_project.py
+          echo "PandaConnection refs: $(grep -c PandaConnection TDSCarKit.xcodeproj/project.pbxproj)"
+          echo "CarPlayH264Decoder refs: $(grep -c CarPlayH264Decoder TDSCarKit.xcodeproj/project.pbxproj)"
+          echo "pandaAddress refs: $(grep -c pandaAddress TDSCarKit.xcodeproj/project.pbxproj)"
+
+      - name: Build unsigned
+        run: |
+          set -o pipefail
+          cd CarWithin-Panda
+          xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit \
+            -configuration Release -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            PRODUCT_BUNDLE_IDENTIFIER=com.hanlinzhou.SameDeviceCarPlayPoC \
+            -derivedDataPath build/source 2>&1 | tail -200
+
+      - name: Package ipa
+        run: |
+          set -eux
+          cd CarWithin-Panda
+          APP=$(find build/source/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          echo "app=$APP"
+          test -n "$APP"
+          rm -rf out && mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          cd out && zip -qry ../PandaMini-1024x496.ipa Payload
+          cd .. && ls -lh PandaMini-1024x496.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PandaMini
+          path: CarWithin-Panda/PandaMini-1024x496.ipa
+          if-no-files-found: error
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: panda-mini-v1
+          name: 熊猫 mini 1024x496 v1
+          files: CarWithin-Panda/PandaMini-1024x496.ipa
+          body: |
+            亿连直连熊猫 mini：控制 10922 / 视频 10710 / 探测 10930
+            画面 1024x496 · H.264 Main@3.1 · 30fps · GOP 60 · 5Mbps · BT.709
+            身份：本机 RSA-2048 签名 HUID
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
