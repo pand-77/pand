@@ -22,12 +22,12 @@ jobs:
       - name: Fetch source
         run: |
           set -eux
-          curl -L --retry 3 --retry-delay 2 -o src.tar.gz "https://aka.doubaocdn.com/s/iRXHltwuoP"
+          curl -L --retry 3 --retry-delay 2 -o src.tar.gz "https://aka.doubaocdn.com/s/GWDKnVo1XB"
           ls -lh src.tar.gz
           rm -rf CarWithin-Panda && mkdir -p CarWithin-Panda
           tar xzf src.tar.gz -C CarWithin-Panda
           ls -l CarWithin-Panda/App/BundledIdentity/
-          ! grep -rn "台铃等待超时\|台铃会话已关闭" CarWithin-Panda/App/PandaConnection.swift CarWithin-Panda/App/PandaOutput.swift
+          grep -n "127.0.0.1" CarWithin-Panda/App/SameDeviceProbe.swift
 
       - name: Generate Xcode project
         run: |
@@ -101,14 +101,13 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: panda-mini-v9
-          name: 熊猫mini v9（亿连旁路 + 日志文案清理）
+          tag_name: panda-mini-v10
+          name: 熊猫mini v10（车机热点下用环回地址启动 CarPlay）
           files: ipa/PandaMini-1024x496.ipa
           body: |
             1.0.5 底座（构建 17）· 含 MFi 身份
-            CarPlay 主链路与 1.0.5 原包一致：iAP2、RTSP、SETUP、DisplayPlan 1024x516、音频、启动地址均未改
-            输出方式新增「熊猫 mini」独立档，春风 5 寸 / 6.2 寸保持原样
-            熊猫为旁路：CarPlay 解码回调 → 1024x496 重编 → 亿连 TCP（10922 / 10930 / 10710·10711·10810·10811）
-            日志与状态文案统一为「熊猫」，不再出现台铃
+            唯一改动：iAP2 启动 CarPlay 时告诉 iPhone 的地址改为 127.0.0.1；configuration.address 仍是局域网 IP，熊猫连车机不受影响
+            依据：192.168.31.244 能连回 7000；10.66.4.82 与 192.168.0.108（车机热点）都连不回，属热点客户端隔离
+            其余与 v9 一致：主链路原样、输出方式多一档「熊猫 mini」、亿连旁路 10922/10930/10710/10711/10810/10811
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
