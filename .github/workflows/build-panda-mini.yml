@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -23,14 +23,13 @@ jobs:
           mkdir -p CarWithin-Panda
           tar xzf src.tar.gz -C CarWithin-Panda
           head -9 CarWithin-Panda/App/PandaScreen.swift
+          grep -m1 CFBundleShortVersionString -A1 CarWithin-Panda/App/Info.plist
 
       - name: Generate Xcode project
         run: |
           set -eux
           cd CarWithin-Panda
           python3 Tools/generate_project.py
-          echo "PandaConnection refs: $(grep -c PandaConnection TDSCarKit.xcodeproj/project.pbxproj)"
-          echo "CarPlayH264Decoder refs: $(grep -c CarPlayH264Decoder TDSCarKit.xcodeproj/project.pbxproj)"
 
       - name: Build unsigned
         run: |
@@ -48,7 +47,6 @@ jobs:
           set -eux
           cd CarWithin-Panda
           APP=$(find build/source/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
-          echo "app=$APP"
           test -n "$APP"
           rm -rf out && mkdir -p out/Payload
           cp -R "$APP" out/Payload/
@@ -67,7 +65,7 @@ jobs:
         run: |
           cd "$GITHUB_WORKSPACE"
           mkdir -p build-log
-          { echo "runner=macos-15"; echo "commit=${{ github.sha }}"; echo "time=$(date -u)"; } > build-log/last-run.txt
+          { echo "runner=macos-latest"; echo "commit=${{ github.sha }}"; echo "time=$(date -u)"; } > build-log/last-run.txt
           if [ -f xcodebuild.log ]; then
             head -600 xcodebuild.log > build-log/xcodebuild.log || true
             grep -n "error:" xcodebuild.log | head -120 > build-log/errors.txt || true
@@ -75,7 +73,7 @@ jobs:
           git config user.email ci@users.noreply.github.com
           git config user.name ci
           git add build-log || true
-          git commit -m "ci: macos-15 构建结果" || true
+          git commit -m "ci: macos-latest 构建结果" || true
           git pull --rebase origin main || true
           git push origin HEAD:main || true
 
@@ -97,12 +95,11 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: panda-mini-v3
-          name: 熊猫 mini 1024x496 v3
+          name: 熊猫mini 1024x496 v3
           files: ipa/PandaMini-1024x496.ipa
           body: |
-            1.0.5 底座 · 熊猫专用亿连输出
+            1.0.5 底座（构建 17）· 熊猫专用亿连输出
             控制 10922 / 视频 10710 / 探测 10930
             1024x496 · H.264 Main@3.1 · 30fps · GOP 60 · 5Mbps · BT.709
-            修复 VideoToolbox 导入；10930 探测重试 20 次
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
