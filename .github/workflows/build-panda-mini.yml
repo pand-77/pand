@@ -22,12 +22,12 @@ jobs:
       - name: Fetch source
         run: |
           set -eux
-          curl -L --retry 3 --retry-delay 2 -o src.tar.gz "https://aka.doubaocdn.com/s/PkweGMBNlX"
+          curl -L --retry 3 --retry-delay 2 -o src.tar.gz "https://aka.doubaocdn.com/s/eoOKj8pBeF"
           ls -lh src.tar.gz
           rm -rf CarWithin-Panda && mkdir -p CarWithin-Panda
           tar xzf src.tar.gz -C CarWithin-Panda
           ls -l CarWithin-Panda/App/BundledIdentity/
-          grep -n "pandaTarget" CarWithin-Panda/App/NativeReceiver.swift
+          grep -n "DisplayPlan(width: 1024" CarWithin-Panda/App/ReceiverViewController.swift
 
       - name: Generate Xcode project
         run: |
@@ -102,14 +102,13 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: panda-mini-v5
-          name: 熊猫mini 1024x496 v5（留空 IP 也能启动）
+          tag_name: panda-mini-v6
+          name: 熊猫mini v6（显示链路回原版 516）
           files: ipa/PandaMini-1024x496.ipa
           body: |
-            1.0.5 底座（构建 17）· 含 MFi 身份
-            修复：车机 IP 留空时（原来直接 nil）整条熊猫输出不启动。现改为按本机 Wi-Fi 网段自动推到 .1
-            修复：视频分发改用 pandaScreen 判断，不再依赖地址字段
-            控制 10922 / 视频 10710 / 探测 10930
-            1024x496 · H.264 Main@3.1 · 30fps · GOP 60 · 5Mbps · BT.709
+            1.0.5 底座 · 含 MFi 身份
+            本版只改一处：DisplayPlan 从 1024×496 改回原版 1024×516，输出仍由 PandaScreen 缩到 496
+            目的：单独验证本机 CarPlay 能不能出画面（上一版 RECORD 后零帧）
+            亿连协议未动：10922 / 10710 / 10930
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
