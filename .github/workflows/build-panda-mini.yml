@@ -44,7 +44,8 @@ jobs:
             -configuration Release -sdk iphoneos \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
             PRODUCT_BUNDLE_IDENTIFIER=com.hanlinzhou.SameDeviceCarPlayPoC \
-            -derivedDataPath build/source 2>&1 | tail -200
+            -derivedDataPath build/source > ../xcodebuild.log 2>&1 || { tail -300 ../xcodebuild.log; exit 1; }
+          tail -30 ../xcodebuild.log
 
       - name: Package ipa
         run: |
@@ -76,3 +77,20 @@ jobs:
             身份：本机 RSA-2048 签名 HUID
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Record build result
+        if: always()
+        run: |
+          set -x
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p build-log
+          { echo "job_status=${{ job.status }}"; echo "commit=${{ github.sha }}"; echo "time=$(date -u)"; } > build-log/last-run.txt
+          if [ -f xcodebuild.log ]; then
+            head -400 xcodebuild.log > build-log/xcodebuild.log || true
+            grep -n "error:" xcodebuild.log | head -80 > build-log/errors.txt || true
+          fi
+          git config user.email ci@users.noreply.github.com
+          git config user.name ci
+          git add build-log || true
+          git commit -m "ci: 记录构建结果 ${{ job.status }}" || true
+          git push origin HEAD:main || true
