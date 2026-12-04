@@ -1,3 +1,3 @@
 runner=macos-15-intel
-commit=5185b1c17a4ab58994db2a04ef442d7e779d7da5
-time=Fri Dec  4 09:58:09 UTC 2026
+commit=ed60ac6ed2be3ca183eb69bc4a418d4d5dee83df
+time=Fri Dec  4 10:17:53 UTC 2026
