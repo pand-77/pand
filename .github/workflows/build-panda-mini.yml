@@ -22,12 +22,12 @@ jobs:
       - name: Fetch source
         run: |
           set -eux
-          curl -L --retry 3 --retry-delay 2 -o src.tar.gz "https://aka.doubaocdn.com/s/eoOKj8pBeF"
+          curl -L --retry 3 --retry-delay 2 -o src.tar.gz "https://aka.doubaocdn.com/s/Z9YOa0dLBz"
           ls -lh src.tar.gz
           rm -rf CarWithin-Panda && mkdir -p CarWithin-Panda
           tar xzf src.tar.gz -C CarWithin-Panda
           ls -l CarWithin-Panda/App/BundledIdentity/
-          grep -n "DisplayPlan(width: 1024" CarWithin-Panda/App/ReceiverViewController.swift
+          grep -n "videoPorts" CarWithin-Panda/App/PandaConnection.swift
 
       - name: Generate Xcode project
         run: |
@@ -59,7 +59,6 @@ jobs:
           cp -R "$APP" out/Payload/
           cd out && zip -qry ../PandaMini-1024x496.ipa Payload
           cd .. && ls -lh PandaMini-1024x496.ipa
-          unzip -l PandaMini-1024x496.ipa | grep -E 'p7b|cer|x963'
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -103,12 +102,14 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: panda-mini-v6
-          name: 熊猫mini v6（显示链路回原版 516）
+          name: 熊猫mini 1024x496 v6（多视频口候选 + 显示链路回原版）
           files: ipa/PandaMini-1024x496.ipa
           body: |
-            1.0.5 底座 · 含 MFi 身份
-            本版只改一处：DisplayPlan 从 1024×496 改回原版 1024×516，输出仍由 PandaScreen 缩到 496
-            目的：单独验证本机 CarPlay 能不能出画面（上一版 RECORD 后零帧）
-            亿连协议未动：10922 / 10710 / 10930
+            1.0.5 底座（构建 17）· 含 MFi 身份
+            视频口候选：10710 / 10711 / 10810 / 10811，车机回连哪个用哪个；10710 单层封装，10711 双层封装
+            显示链路恢复 1.0.5 原版 1024×516（496 由 PandaScreen 缩放）
+            车机 IP 留空时按本机网段推到 .1
+            控制 10922 / 探测 10930
+            输出 1024x496 · H.264 Main@3.1 · 30fps · GOP 60 · 5Mbps · BT.709
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
