@@ -22,11 +22,11 @@ jobs:
       - name: Fetch source
         run: |
           set -eux
-          curl -L --retry 3 --retry-delay 2 -o src.tar.gz "https://aka.doubaocdn.com/s/HgKX88SOAU"
+          curl -L --retry 3 --retry-delay 2 -o src.tar.gz "https://aka.doubaocdn.com/s/nhUSUwbz1j"
           ls -lh src.tar.gz
           rm -rf CarWithin-Panda && mkdir -p CarWithin-Panda
           tar xzf src.tar.gz -C CarWithin-Panda
-          head -9 CarWithin-Panda/App/PandaScreen.swift
+          ls -l CarWithin-Panda/App/BundledIdentity/
           grep -A1 CFBundleShortVersionString CarWithin-Panda/App/Info.plist || true
 
       - name: Generate Xcode project
@@ -34,6 +34,7 @@ jobs:
           set -eux
           cd CarWithin-Panda
           python3 Tools/generate_project.py
+          echo "BundledIdentity refs: $(grep -c BundledIdentity TDSCarKit.xcodeproj/project.pbxproj)"
 
       - name: Build unsigned
         run: |
@@ -52,10 +53,16 @@ jobs:
           cd CarWithin-Panda
           APP=$(find build/source/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
           test -n "$APP"
+          # 身份文件必须进包，否则启动就报"Keychain 中未存储 MFi 身份"
+          ls -l "$APP" | grep -E 'p7b|cer|x963'
+          test -f "$APP/certificate.p7b"
+          test -f "$APP/leaf.cer"
+          test -f "$APP/private.x963"
           rm -rf out && mkdir -p out/Payload
           cp -R "$APP" out/Payload/
           cd out && zip -qry ../PandaMini-1024x496.ipa Payload
           cd .. && ls -lh PandaMini-1024x496.ipa
+          unzip -l PandaMini-1024x496.ipa | grep -E 'p7b|cer|x963'
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -98,11 +105,12 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: panda-mini-v3
-          name: 熊猫mini 1024x496 v3
+          tag_name: panda-mini-v4
+          name: 熊猫mini 1024x496 v4（含 MFi 身份）
           files: ipa/PandaMini-1024x496.ipa
           body: |
             1.0.5 底座（构建 17）· 熊猫专用亿连输出
+            本版补回 certificate.p7b / leaf.cer / private.x963（上一版缺失，启动报“Keychain 中未存储 MFi 身份”）
             控制 10922 / 视频 10710 / 探测 10930
             1024x496 · H.264 Main@3.1 · 30fps · GOP 60 · 5Mbps · BT.709
         env:
