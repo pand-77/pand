@@ -33,11 +33,11 @@ GatherProvisioningInputs
 
 CreateBuildDescription
 
-ExecuteExternalTool /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -v -E -dM -arch arm64 -isysroot /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk -x objective-c -c /dev/null
+ExecuteExternalTool /Applications/Xcode_16.4.app/Contents/Developer/usr/bin/xcstringstool compile --dry-run --output-directory /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build /Users/runner/work/pand/pand/CarWithin-Panda/App/Localization/Localizable.xcstrings
 
 ExecuteExternalTool /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -v -E -dM -isysroot /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk -x c -c /dev/null
 
-ExecuteExternalTool /Applications/Xcode_16.4.app/Contents/Developer/usr/bin/xcstringstool compile --dry-run --output-directory /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build /Users/runner/work/pand/pand/CarWithin-Panda/App/Localization/Localizable.xcstrings
+ExecuteExternalTool /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -v -E -dM -arch arm64 -isysroot /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk -x objective-c -c /dev/null
 
 ExecuteExternalTool /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -v -E -dM -arch arm64 -isysroot /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk -x c -c /dev/null
 
@@ -49,8 +49,8 @@ ExecuteExternalTool /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/X
 
 ExecuteExternalTool /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld -version_details
 
-Build description signature: b6ae3bf3b7dff12119dae43474cc9a55
-Build description path: /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/XCBuildData/b6ae3bf3b7dff12119dae43474cc9a55.xcbuilddata
+Build description signature: 104b20236d1b3d15fdda31bf6401c463
+Build description path: /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/XCBuildData/104b20236d1b3d15fdda31bf6401c463.xcbuilddata
 ClangStatCache /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk /Users/runner/work/pand/pand/CarWithin-Panda/build/source/SDKStatCaches.noindex/iphoneos18.5-22F76-a529daf784b3616c7c04a36aeb7f5c05.sdkstatcache
     cd /Users/runner/work/pand/pand/CarWithin-Panda/TDSCarKit.xcodeproj
     /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk -o /Users/runner/work/pand/pand/CarWithin-Panda/build/source/SDKStatCaches.noindex/iphoneos18.5-22F76-a529daf784b3616c7c04a36aeb7f5c05.sdkstatcache
@@ -79,13 +79,13 @@ WriteAuxiliaryFile /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Bui
     cd /Users/runner/work/pand/pand/CarWithin-Panda
     write-file /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/TDSCarKit.hmap
 
-WriteAuxiliaryFile /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/TDSCarKit.DependencyMetadataFileList (in target 'TDSCarKit' from project 'TDSCarKit')
-    cd /Users/runner/work/pand/pand/CarWithin-Panda
-    write-file /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/TDSCarKit.DependencyMetadataFileList
-
 WriteAuxiliaryFile /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/TDSCarKit.DependencyStaticMetadataFileList (in target 'TDSCarKit' from project 'TDSCarKit')
     cd /Users/runner/work/pand/pand/CarWithin-Panda
     write-file /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/TDSCarKit.DependencyStaticMetadataFileList
+
+WriteAuxiliaryFile /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/TDSCarKit.DependencyMetadataFileList (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    write-file /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/TDSCarKit.DependencyMetadataFileList
 
 WriteAuxiliaryFile /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/TDSCarKit-project-headers.hmap (in target 'TDSCarKit' from project 'TDSCarKit')
     cd /Users/runner/work/pand/pand/CarWithin-Panda
@@ -145,6 +145,14 @@ MkDir /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermedia
     cd /Users/runner/work/pand/pand/CarWithin-Panda
     /bin/mkdir -p /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/assetcatalog_output/thinned
 
+MkDir /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/assetcatalog_output/unthinned (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    /bin/mkdir -p /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/assetcatalog_output/unthinned
+
+CpResource /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Products/Release-iphoneos/TDSCarKit.app/supporters.json /Users/runner/work/pand/pand/CarWithin-Panda/App/Support/supporters.json (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -strip-unsigned-binaries -strip-deterministic -strip-tool /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -resolve-src-symlinks /Users/runner/work/pand/pand/CarWithin-Panda/App/Support/supporters.json /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Products/Release-iphoneos/TDSCarKit.app
+
 GenerateAssetSymbols /Users/runner/work/pand/pand/CarWithin-Panda/App/Assets.xcassets (in target 'TDSCarKit' from project 'TDSCarKit')
     cd /Users/runner/work/pand/pand/CarWithin-Panda
     /Applications/Xcode_16.4.app/Contents/Developer/usr/bin/actool /Users/runner/work/pand/pand/CarWithin-Panda/App/Assets.xcassets --compile /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Products/Release-iphoneos/TDSCarKit.app --output-format human-readable-text --notices --warnings --export-dependency-info /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/assetcatalog_dependencies --output-partial-info-plist /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/assetcatalog_generated_info.plist --app-icon AppIcon --compress-pngs --enable-on-demand-resources YES --development-region zh-Hans --target-device iphone --target-device ipad --minimum-deployment-target 16.0 --platform iphoneos --bundle-identifier com.hanlinzhou.SameDeviceCarPlayPoC --generate-swift-asset-symbol-extensions NO --generate-swift-asset-symbols /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/DerivedSources/GeneratedAssetSymbols.swift --generate-objc-asset-symbols /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/DerivedSources/GeneratedAssetSymbols.h --generate-asset-symbol-index /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/DerivedSources/GeneratedAssetSymbols-Index.plist
@@ -153,14 +161,6 @@ GenerateAssetSymbols /Users/runner/work/pand/pand/CarWithin-Panda/App/Assets.xca
 /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/DerivedSources/GeneratedAssetSymbols.h
 /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/DerivedSources/GeneratedAssetSymbols.swift
 
-
-MkDir /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/assetcatalog_output/unthinned (in target 'TDSCarKit' from project 'TDSCarKit')
-    cd /Users/runner/work/pand/pand/CarWithin-Panda
-    /bin/mkdir -p /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/assetcatalog_output/unthinned
-
-CpResource /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Products/Release-iphoneos/TDSCarKit.app/supporters.json /Users/runner/work/pand/pand/CarWithin-Panda/App/Support/supporters.json (in target 'TDSCarKit' from project 'TDSCarKit')
-    cd /Users/runner/work/pand/pand/CarWithin-Panda
-    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -strip-unsigned-binaries -strip-deterministic -strip-tool /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -resolve-src-symlinks /Users/runner/work/pand/pand/CarWithin-Panda/App/Support/supporters.json /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Products/Release-iphoneos/TDSCarKit.app
 
 CpResource /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Products/Release-iphoneos/TDSCarKit.app/private.x963 /Users/runner/work/pand/pand/CarWithin-Panda/App/BundledIdentity/private.x963 (in target 'TDSCarKit' from project 'TDSCarKit')
     cd /Users/runner/work/pand/pand/CarWithin-Panda
@@ -245,7 +245,556 @@ EmitSwiftModule normal arm64 (in target 'TDSCarKit' from project 'TDSCarKit')
     cd /Users/runner/work/pand/pand/CarWithin-Panda
     
 
+SwiftCompile normal arm64 Compiling\ TailingIdentity.swift,\ TailingOutput.swift,\ TailingProtocol.swift,\ TailingSocket.swift,\ VideoOutputServer.swift,\ WiFiPresetStore.swift,\ Zeeho62Legacy.swift,\ ZeehoOutput.swift,\ ANTBMSCardConfiguration.swift,\ ANTBMSProtocol.swift,\ AccessoryIdentity.swift,\ AccessoryMessages.swift,\ AnnexB.swift,\ AudioStream.swift,\ BLEFrame.swift,\ Binary.swift,\ IAP2.swift,\ Localization.swift,\ MFiSAP.swift,\ OPACK.swift,\ PairSetup.swift,\ Pairing.swift,\ RTSP.swift,\ ScreenStream.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/TailingIdentity.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/TailingOutput.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/TailingProtocol.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/TailingSocket.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/VideoOutputServer.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/WiFiPresetStore.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/Zeeho62Legacy.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/ZeehoOutput.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/ANTBMSCardConfiguration.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/ANTBMSProtocol.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/AccessoryIdentity.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/AccessoryMessages.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/AnnexB.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/AudioStream.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/BLEFrame.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Binary.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/IAP2.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Localization.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/MFiSAP.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/OPACK.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/PairSetup.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Pairing.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/RTSP.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/ScreenStream.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/TailingIdentity.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/TailingOutput.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+/Users/runner/work/pand/pand/CarWithin-Panda/App/TailingOutput.swift:244:53: warning: capture of 'buffer' with non-sendable type 'CVPixelBuffer' (aka 'CVBuffer') in an isolated closure; this is an error in the Swift 6 language mode
+                let source = CIImage(cvPixelBuffer: buffer)
+                                                    ^
+CoreVideo.CVBuffer:1:14: note: class 'CVBuffer' does not conform to the 'Sendable' protocol
+public class CVBuffer : _CFObject {
+             ^
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/TailingProtocol.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/TailingSocket.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/VideoOutputServer.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/WiFiPresetStore.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/Zeeho62Legacy.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/ZeehoOutput.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/ANTBMSCardConfiguration.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/ANTBMSProtocol.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/AccessoryIdentity.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/AccessoryMessages.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/AnnexB.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/AudioStream.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/BLEFrame.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Binary.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/IAP2.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Localization.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/MFiSAP.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/OPACK.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/PairSetup.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Pairing.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/RTSP.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/ScreenStream.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 Compiling\ Addition.swift,\ BigInt.swift,\ BigUInt.swift,\ Bitwise\ Ops.swift,\ Codable.swift,\ Comparable.swift,\ Data\ Conversion.swift,\ Division.swift,\ Exponentiation.swift,\ Floating\ Point\ Conversion.swift,\ GCD.swift,\ Hashable.swift,\ Integer\ Conversion.swift,\ Multiplication.swift,\ Prime\ Test.swift,\ Random.swift,\ Shifts.swift,\ Square\ Root.swift,\ Strideable.swift,\ String\ Conversion.swift,\ Subtraction.swift,\ Words\ and\ Bits.swift,\ VideoCodec.swift,\ GeneratedAssetSymbols.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Addition.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/BigInt.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/BigUInt.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Bitwise\ Ops.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Codable.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Comparable.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Data\ Conversion.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Division.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Exponentiation.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Floating\ Point\ Conversion.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/GCD.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Hashable.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Integer\ Conversion.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Multiplication.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Prime\ Test.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Random.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Shifts.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Square\ Root.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Strideable.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/String\ Conversion.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Subtraction.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Words\ and\ Bits.swift /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/VideoCodec.swift /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Addition.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/BigInt.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/BigUInt.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Bitwise\ Ops.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Codable.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Comparable.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Data\ Conversion.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Division.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Exponentiation.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Floating\ Point\ Conversion.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/GCD.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Hashable.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Integer\ Conversion.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Multiplication.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Prime\ Test.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Random.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Shifts.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Square\ Root.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Strideable.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/String\ Conversion.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Subtraction.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/Vendor/BigInt/Words\ and\ Bits.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/Sources/TDSCarKitCore/VideoCodec.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 Compiling\ ANTBMSClient.swift,\ ANTBMSController.swift,\ AccessoryIdentityStore.swift,\ AirPlayCredentials.swift,\ AppDelegate.swift,\ AppReleaseService.swift,\ AppReleaseViews.swift,\ BLEBootstrap.swift,\ BMSCardOrderViewController.swift,\ BMSCardPreviewView.swift,\ BMSLiveSummaryView.swift,\ BMSOverlay.swift,\ BackgroundKeepAlive.swift,\ BrowserReceiverPage.swift,\ CarLifeOutput.swift,\ CarLinkRelay.swift,\ CarPlayAudio.swift,\ CarPlayControlBrowser.swift,\ CarPlayControls.swift,\ CarPlayH264Decoder.swift,\ CarPlayInfo.swift,\ CarPlayMediaSession.swift,\ CarPlayPictureInPicture.swift,\ CarScreenStore.swift,\ CfmotoOutput.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/ANTBMSClient.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/ANTBMSController.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/AccessoryIdentityStore.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/AirPlayCredentials.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/AppDelegate.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/AppReleaseService.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/AppReleaseViews.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/BLEBootstrap.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/BMSCardOrderViewController.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/BMSCardPreviewView.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/BMSLiveSummaryView.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/BMSOverlay.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/BackgroundKeepAlive.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/BrowserReceiverPage.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/CarLifeOutput.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/CarLinkRelay.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/CarPlayAudio.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/CarPlayControlBrowser.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/CarPlayControls.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/CarPlayH264Decoder.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/CarPlayInfo.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/CarPlayMediaSession.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/CarPlayPictureInPicture.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/CarScreenStore.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/CfmotoOutput.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/ANTBMSClient.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/ANTBMSController.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/AccessoryIdentityStore.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/AirPlayCredentials.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/AppDelegate.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/AppReleaseService.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/AppReleaseViews.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/BLEBootstrap.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/BMSCardOrderViewController.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/BMSCardPreviewView.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/BMSLiveSummaryView.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/BMSOverlay.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/BackgroundKeepAlive.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/BrowserReceiverPage.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/CarLifeOutput.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/CarLinkRelay.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/CarPlayAudio.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/CarPlayControlBrowser.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/CarPlayControls.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/CarPlayH264Decoder.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/CarPlayInfo.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/CarPlayMediaSession.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/CarPlayPictureInPicture.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/CarScreenStore.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/CfmotoOutput.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+LinkAssetCatalog /Users/runner/work/pand/pand/CarWithin-Panda/App/Assets.xcassets (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-linkAssetCatalog --thinned /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/assetcatalog_output/thinned --thinned-dependencies /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/assetcatalog_dependencies_thinned --thinned-info-plist-content /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/assetcatalog_generated_info.plist_thinned --unthinned /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/assetcatalog_output/unthinned --unthinned-dependencies /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/assetcatalog_dependencies_unthinned --unthinned-info-plist-content /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/assetcatalog_generated_info.plist_unthinned --output /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Products/Release-iphoneos/TDSCarKit.app --plist-output /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/assetcatalog_generated_info.plist
+note: Emplaced /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Products/Release-iphoneos/TDSCarKit.app/AppIcon76x76@2x~ipad.png (in target 'TDSCarKit' from project 'TDSCarKit')
+note: Emplaced /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Products/Release-iphoneos/TDSCarKit.app/AppIcon60x60@2x.png (in target 'TDSCarKit' from project 'TDSCarKit')
+note: Emplaced /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Products/Release-iphoneos/TDSCarKit.app/Assets.car (in target 'TDSCarKit' from project 'TDSCarKit')
+
+SwiftDriverJobDiscovery normal arm64 Emitting module for TDSCarKit (in target 'TDSCarKit' from project 'TDSCarKit')
+
+SwiftDriver\ Compilation\ Requirements TDSCarKit normal arm64 com.apple.xcode.tools.swift.compiler (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-Swift-Compilation-Requirements -- /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name TDSCarKit -O -enforce-exclusivity\=checked @/Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/TDSCarKit.SwiftFileList -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk -target arm64-apple-ios16.0 -g -module-cache-path /Users/runner/work/pand/pand/CarWithin-Panda/build/source/ModuleCache.noindex -Xfrontend -serialize-debugging-options -swift-version 5 -I /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Products/Release-iphoneos -F /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Products/Release-iphoneos -c -j4 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/pand/pand/CarWithin-Panda/build/source/SDKStatCaches.noindex/iphoneos18.5-22F76-a529daf784b3616c7c04a36aeb7f5c05.sdkstatcache -output-file-map /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/TDSCarKit-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/TDSCarKit.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/pand/pand/CarWithin-Panda/build/source/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/TDSCarKit_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/TDSCarKit-generated-files.hmap -Xcc -I/Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/TDSCarKit-own-target-headers.hmap -Xcc -I/Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/TDSCarKit-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/TDSCarKit-project-headers.hmap -Xcc -I/Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Products/Release-iphoneos/include -Xcc -I/Users/runner/work/pand/pand/CarWithin-Panda/Sources/CTDSCarKitCrypto/include -Xcc -I/Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/DerivedSources -emit-objc-header -emit-objc-header-path /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/TDSCarKit-Swift.h -import-objc-header /Users/runner/work/pand/pand/CarWithin-Panda/App/TDSCarKit-Bridging-Header.h -pch-output-dir /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/PrecompiledHeaders -working-directory /Users/runner/work/pand/pand/CarWithin-Panda -experimental-emit-module-separately -disable-cmo
+
+ProcessInfoPlistFile /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Products/Release-iphoneos/TDSCarKit.app/Info.plist /Users/runner/work/pand/pand/CarWithin-Panda/App/Info.plist (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-infoPlistUtility /Users/runner/work/pand/pand/CarWithin-Panda/App/Info.plist -producttype com.apple.product-type.application -genpkginfo /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Products/Release-iphoneos/TDSCarKit.app/PkgInfo -expandbuildsettings -format binary -platform iphoneos -additionalcontentfile /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/assetcatalog_generated_info.plist -requiredArchitecture arm64 -o /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Products/Release-iphoneos/TDSCarKit.app/Info.plist
+
+SwiftMergeGeneratedHeaders /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/DerivedSources/TDSCarKit-Swift.h /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/TDSCarKit-Swift.h (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-swiftHeaderTool -arch arm64 /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/TDSCarKit-Swift.h -o /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/DerivedSources/TDSCarKit-Swift.h
+
+Copy /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Products/Release-iphoneos/TDSCarKit.swiftmodule/arm64-apple-ios.swiftmodule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/TDSCarKit.swiftmodule (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -strip-unsigned-binaries -strip-deterministic -strip-tool /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -resolve-src-symlinks -rename /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/TDSCarKit.swiftmodule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Products/Release-iphoneos/TDSCarKit.swiftmodule/arm64-apple-ios.swiftmodule
+
+Copy /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Products/Release-iphoneos/TDSCarKit.swiftmodule/arm64-apple-ios.swiftdoc /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/TDSCarKit.swiftdoc (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -strip-unsigned-binaries -strip-deterministic -strip-tool /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -resolve-src-symlinks -rename /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/TDSCarKit.swiftdoc /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Products/Release-iphoneos/TDSCarKit.swiftmodule/arm64-apple-ios.swiftdoc
+
+Copy /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Products/Release-iphoneos/TDSCarKit.swiftmodule/arm64-apple-ios.abi.json /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/TDSCarKit.abi.json (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -strip-unsigned-binaries -strip-deterministic -strip-tool /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -resolve-src-symlinks -rename /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/TDSCarKit.abi.json /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Products/Release-iphoneos/TDSCarKit.swiftmodule/arm64-apple-ios.abi.json
+
+Copy /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Products/Release-iphoneos/TDSCarKit.swiftmodule/Project/arm64-apple-ios.swiftsourceinfo /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/TDSCarKit.swiftsourceinfo (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -strip-unsigned-binaries -strip-deterministic -strip-tool /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -resolve-src-symlinks -rename /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/TDSCarKit.swiftsourceinfo /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Products/Release-iphoneos/TDSCarKit.swiftmodule/Project/arm64-apple-ios.swiftsourceinfo
+
 SwiftCompile normal arm64 Compiling\ FragmentedMP4.swift,\ H264Surface.swift,\ HTTPSConfiguration.swift,\ LocalTLSIdentity.swift,\ MediaSockets.swift,\ NativeReceiver.swift,\ NinebotH264Encoder.swift,\ NinebotKCPVideo.swift,\ NinebotOutput.swift,\ NinebotProtocol.swift,\ NinebotUDPSocket.swift,\ PandaConnection.swift,\ PandaOutput.swift,\ PandaScreen.swift,\ PxcConnection.swift,\ ReceiverConfiguration.swift,\ ReceiverViewController.swift,\ SameDeviceProbe.swift,\ SettingsUI.swift,\ SupportViews.swift,\ SupporterDirectory.swift,\ TailingConnection.swift,\ TailingDiscovery.swift,\ TailingDisplayProfile.swift,\ TailingH264Decoder.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/FragmentedMP4.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/H264Surface.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/HTTPSConfiguration.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/LocalTLSIdentity.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/MediaSockets.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/NativeReceiver.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/NinebotH264Encoder.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/NinebotKCPVideo.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/NinebotOutput.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/NinebotProtocol.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/NinebotUDPSocket.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/PandaConnection.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/PandaOutput.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/PandaScreen.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/PxcConnection.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/ReceiverConfiguration.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/ReceiverViewController.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/SameDeviceProbe.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/SettingsUI.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/SupportViews.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/SupporterDirectory.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/TailingConnection.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/TailingDiscovery.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/TailingDisplayProfile.swift /Users/runner/work/pand/pand/CarWithin-Panda/App/TailingH264Decoder.swift (in target 'TDSCarKit' from project 'TDSCarKit')
 SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/FragmentedMP4.swift (in target 'TDSCarKit' from project 'TDSCarKit')
     cd /Users/runner/work/pand/pand/CarWithin-Panda
     
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/H264Surface.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/HTTPSConfiguration.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/LocalTLSIdentity.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/MediaSockets.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/NativeReceiver.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/NinebotH264Encoder.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/NinebotKCPVideo.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/NinebotOutput.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/NinebotProtocol.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/NinebotUDPSocket.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/PandaConnection.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+/Users/runner/work/pand/pand/CarWithin-Panda/App/PandaConnection.swift:147:21: warning: no calls to throwing functions occur within 'try' expression
+                    try? socket?.close()
+                    ^
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/PandaOutput.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+/Users/runner/work/pand/pand/CarWithin-Panda/App/PandaOutput.swift:48:16: warning: immutable value 'old' was never used; consider replacing with '_' or removing it
+        if let old = pending, !pendingIsKeyframe { lastDropped += 1 }
+           ~~~~^~~
+           _
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/PandaScreen.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/PxcConnection.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/ReceiverConfiguration.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/ReceiverViewController.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/SameDeviceProbe.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/SettingsUI.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/SupportViews.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/SupporterDirectory.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/TailingConnection.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/TailingDiscovery.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/TailingDisplayProfile.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftCompile normal arm64 /Users/runner/work/pand/pand/CarWithin-Panda/App/TailingH264Decoder.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+
+SwiftDriverJobDiscovery normal arm64 Compiling Addition.swift, BigInt.swift, BigUInt.swift, Bitwise Ops.swift, Codable.swift, Comparable.swift, Data Conversion.swift, Division.swift, Exponentiation.swift, Floating Point Conversion.swift, GCD.swift, Hashable.swift, Integer Conversion.swift, Multiplication.swift, Prime Test.swift, Random.swift, Shifts.swift, Square Root.swift, Strideable.swift, String Conversion.swift, Subtraction.swift, Words and Bits.swift, VideoCodec.swift, GeneratedAssetSymbols.swift (in target 'TDSCarKit' from project 'TDSCarKit')
+
+ScanDependencies /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/ikcp.o /Users/runner/work/pand/pand/CarWithin-Panda/App/ikcp.c normal arm64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+    Using response file: /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    builtin-ScanDependencies -o /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/ikcp.o.scan -- /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -x c -ivfsstatcache /Users/runner/work/pand/pand/CarWithin-Panda/build/source/SDKStatCaches.noindex/iphoneos18.5-22F76-a529daf784b3616c7c04a36aeb7f5c05.sdkstatcache -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -fmodules-prune-interval\=86400 -fmodules-prune-after\=345600 -fbuild-session-file\=/Users/runner/work/pand/pand/CarWithin-Panda/build/source/ModuleCache.noindex/Session.modulevalidation -fmodules-validate-once-per-build-session -Wnon-modular-include-in-framework-module -Werror\=non-modular-include-in-framework-module -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wno-return-type -Wno-missing-braces -Wparentheses -Wswitch -Wno-unused-function -Wno-unused-label -Wno-unused-parameter -Wno-unused-variable -Wunused-value -Wno-empty-body -Wno-uninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wno-constant-conversion -Wno-int-conversion -Wno-bool-conversion -Wno-enum-conversion -Wno-float-conversion -Wno-non-literal-null-conversion -Wno-objc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Wno-infinite-recursion -Wno-comma -Wno-block-capture-autoreleasing -Wno-strict-prototypes -Wno-semicolon-before-method-body @/Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/ikcp.d --serialize-diagnostics /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/ikcp.dia -c /Users/runner/work/pand/pand/CarWithin-Panda/App/ikcp.c -o /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/ikcp.o
+
+ScanDependencies /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/TDSCarKitCrypto.o /Users/runner/work/pand/pand/CarWithin-Panda/Sources/CTDSCarKitCrypto/TDSCarKitCrypto.c normal arm64 c com.apple.compilers.llvm.clang.1_0.compiler (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+    Using response file: /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp
+    
+    builtin-ScanDependencies -o /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/TDSCarKitCrypto.o.scan -- /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -x c -ivfsstatcache /Users/runner/work/pand/pand/CarWithin-Panda/build/source/SDKStatCaches.noindex/iphoneos18.5-22F76-a529daf784b3616c7c04a36aeb7f5c05.sdkstatcache -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -fmodules-prune-interval\=86400 -fmodules-prune-after\=345600 -fbuild-session-file\=/Users/runner/work/pand/pand/CarWithin-Panda/build/source/ModuleCache.noindex/Session.modulevalidation -fmodules-validate-once-per-build-session -Wnon-modular-include-in-framework-module -Werror\=non-modular-include-in-framework-module -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wno-return-type -Wno-missing-braces -Wparentheses -Wswitch -Wno-unused-function -Wno-unused-label -Wno-unused-parameter -Wno-unused-variable -Wunused-value -Wno-empty-body -Wno-uninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wno-constant-conversion -Wno-int-conversion -Wno-bool-conversion -Wno-enum-conversion -Wno-float-conversion -Wno-non-literal-null-conversion -Wno-objc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion -Wno-infinite-recursion -Wno-comma -Wno-block-capture-autoreleasing -Wno-strict-prototypes -Wno-semicolon-before-method-body @/Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/7187679823f38a2a940e0043cdf9d637-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/TDSCarKitCrypto.d --serialize-diagnostics /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/TDSCarKitCrypto.dia -c /Users/runner/work/pand/pand/CarWithin-Panda/Sources/CTDSCarKitCrypto/TDSCarKitCrypto.c -o /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/TDSCarKitCrypto.o
+
+PrecompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/os_availability_internal-87RB560C9LWY9UU1ECPBV8X7V.scan
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-precompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/os_availability_internal-87RB560C9LWY9UU1ECPBV8X7V.scan
+
+PrecompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stdbool-DMNMGB120SLSBX9DG5ZD9Y72G.scan
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-precompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stdbool-DMNMGB120SLSBX9DG5ZD9Y72G.scan
+
+PrecompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stdarg-45LQFZC4516AJF8S1GAVY65QR.scan
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-precompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stdarg-45LQFZC4516AJF8S1GAVY65QR.scan
+
+PrecompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/ptrcheck-EBJYWCPQWUGJMFN5YRD2ZWF2G.scan
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-precompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/ptrcheck-EBJYWCPQWUGJMFN5YRD2ZWF2G.scan
+
+PrecompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stddef-DL7DY7BKP06FCSIOSF8V3MZCR.scan
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-precompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stddef-DL7DY7BKP06FCSIOSF8V3MZCR.scan
+
+PrecompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/os_availability-A14JPNSD78Z5S42PD64BD5YTG.scan
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-precompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/os_availability-A14JPNSD78Z5S42PD64BD5YTG.scan
+
+ScanDependencies /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/DirectAccessoryTransport.o /Users/runner/work/pand/pand/CarWithin-Panda/App/DirectAccessoryTransport.m normal arm64 objective-c com.apple.compilers.llvm.clang.1_0.compiler (in target 'TDSCarKit' from project 'TDSCarKit')
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    
+    Using response file: /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/e6072d4f65d7061329687fe24e3d63a7-common-args.resp
+    
+    builtin-ScanDependencies -o /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/DirectAccessoryTransport.o.scan -- /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -x objective-c -ivfsstatcache /Users/runner/work/pand/pand/CarWithin-Panda/build/source/SDKStatCaches.noindex/iphoneos18.5-22F76-a529daf784b3616c7c04a36aeb7f5c05.sdkstatcache -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -fmodules-prune-interval\=86400 -fmodules-prune-after\=345600 -fbuild-session-file\=/Users/runner/work/pand/pand/CarWithin-Panda/build/source/ModuleCache.noindex/Session.modulevalidation -fmodules-validate-once-per-build-session -Wnon-modular-include-in-framework-module -Werror\=non-modular-include-in-framework-module -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Wno-return-type -Wno-implicit-atomic-properties -Wno-objc-interface-ivars -Wno-arc-repeated-use-of-weak -Wno-missing-braces -Wparentheses -Wswitch -Wno-unused-function -Wno-unused-label -Wno-unused-parameter -Wno-unused-variable -Wunused-value -Wno-empty-body -Wno-uninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wno-constant-conversion -Wno-int-conversion -Wno-bool-conversion -Wno-enum-conversion -Wno-float-conversion -Wno-non-literal-null-conversion -Wno-objc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof -Wno-selector -Wno-strict-selector-match -Wno-undeclared-selector -Wno-deprecated-implementations -Wno-implicit-fallthrough -fstrict-aliasing -Wprotocol -Wdeprecated-declarations -Wno-sign-conversion -Wno-infinite-recursion -Wno-comma -Wno-block-capture-autoreleasing -Wno-strict-prototypes -Wno-semicolon-before-method-body @/Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/e6072d4f65d7061329687fe24e3d63a7-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/DirectAccessoryTransport.d --serialize-diagnostics /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/DirectAccessoryTransport.dia -c /Users/runner/work/pand/pand/CarWithin-Panda/App/DirectAccessoryTransport.m -o /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/TDSCarKit.build/Release-iphoneos/TDSCarKit.build/Objects-normal/arm64/DirectAccessoryTransport.o
+
+PrecompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/DarwinFoundation-A7O1VKCTNY8BLVUHOU89YAHZU.scan
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-precompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/DarwinFoundation-A7O1VKCTNY8BLVUHOU89YAHZU.scan
+
+PrecompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stdbool-A3IHVH0EJGD7TU41HB5Q7WMLL.scan
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-precompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stdbool-A3IHVH0EJGD7TU41HB5Q7WMLL.scan
+
+PrecompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stddef-C8XJ4Y97ULCRHPIQWWEVOET8W.scan
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-precompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stddef-C8XJ4Y97ULCRHPIQWWEVOET8W.scan
+
+PrecompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/sys_time-9B6B331FHZHO2V94IT9HQM1CK.scan
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-precompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/sys_time-9B6B331FHZHO2V94IT9HQM1CK.scan
+
+PrecompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/_stdint-1613BF0LWWR3MPROS08HP0D1E.scan
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-precompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/_stdint-1613BF0LWWR3MPROS08HP0D1E.scan
+
+PrecompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/os_availability_internal-HI7Y21OY0P5BSH1B0I6N6R8B.scan
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-precompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/os_availability_internal-HI7Y21OY0P5BSH1B0I6N6R8B.scan
+
+PrecompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stdint-1V2FS058RC0NZOIDOGH1UPG0C.scan
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-precompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stdint-1V2FS058RC0NZOIDOGH1UPG0C.scan
+
+PrecompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/_strings-1P2ZX6KUBNFBUA9Z9LRY9HOB9.scan
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-precompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/_strings-1P2ZX6KUBNFBUA9Z9LRY9HOB9.scan
+
+PrecompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stdarg-99RSZW4D2L8ZDR3JYG0EV34AB.scan
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-precompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/_Builtin_stdarg-99RSZW4D2L8ZDR3JYG0EV34AB.scan
+
+PrecompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/_errno-48M61UQOJQBXO7HNZ4AVTB33I.scan
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-precompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/_errno-48M61UQOJQBXO7HNZ4AVTB33I.scan
+
+PrecompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/ptrauth-BD8R6VCDP6B3OEI1T8IZ99ZSJ.scan
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-precompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/ptrauth-BD8R6VCDP6B3OEI1T8IZ99ZSJ.scan
+
+PrecompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/_useconds_t-1V42BICQSLE2QVTLB6GYHNMST.scan
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-precompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/_useconds_t-1V42BICQSLE2QVTLB6GYHNMST.scan
+
+PrecompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/mach-7UT9YBM3J57TZF43712PMHGUJ.scan
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-precompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/mach-7UT9YBM3J57TZF43712PMHGUJ.scan
+
+PrecompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/_limits-1NQF43ZFKBIUPQSO46LUD6A87.scan
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-precompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/_limits-1NQF43ZFKBIUPQSO46LUD6A87.scan
+
+PrecompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/os_availability-60V2A6YHPDLXCZ4BN1MUQKHX0.scan
+    cd /Users/runner/work/pand/pand/CarWithin-Panda
+    builtin-precompileModule /Users/runner/work/pand/pand/CarWithin-Panda/build/source/Build/Intermediates.noindex/ExplicitPrecompiledModules/os_availability-60V2A6YHPDLXCZ4BN1MUQKHX0.scan
