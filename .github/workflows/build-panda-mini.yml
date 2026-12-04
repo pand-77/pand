@@ -23,7 +23,7 @@ jobs:
       - name: Fetch source
         run: |
           set -eux
-          curl -L --retry 3 --retry-delay 2 -o src.tar.gz "https://aka.doubaocdn.com/s/O6XlLkF4gk"
+          curl -L --retry 3 --retry-delay 2 -o src.tar.gz "https://aka.doubaocdn.com/s/HgKX88SOAU"
           ls -lh src.tar.gz
           mkdir -p CarWithin-Panda
           tar xzf src.tar.gz -C CarWithin-Panda
@@ -108,6 +108,7 @@ jobs:
           files: ipa/PandaMini-1024x496.ipa
           body: |
             修复：PandaScreen 补 import VideoToolbox
+            修复：10930 探测改为每 0.7 秒重试最多 20 次（实机日志：前 3 次 EHOSTUNREACH，第 4 次才通）
             亿连直连熊猫 mini：控制 10922 / 视频 10710 / 探测 10930
             画面 1024x496 · H.264 Main@3.1 · 30fps · GOP 60 · 5Mbps · BT.709
         env:
