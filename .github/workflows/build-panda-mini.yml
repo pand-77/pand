@@ -22,12 +22,14 @@ jobs:
       - name: Fetch source
         run: |
           set -eux
-          curl -L --retry 3 --retry-delay 2 -o src.tar.gz "https://aka.doubaocdn.com/s/GWDKnVo1XB"
+          curl -L --retry 3 --retry-delay 2 -o src.tar.gz "https://aka.doubaocdn.com/s/6suH8M65g5"
           ls -lh src.tar.gz
           rm -rf CarWithin-Panda && mkdir -p CarWithin-Panda
           tar xzf src.tar.gz -C CarWithin-Panda
           ls -l CarWithin-Panda/App/BundledIdentity/
-          grep -n "127.0.0.1" CarWithin-Panda/App/SameDeviceProbe.swift
+          ! grep -rn "台铃等待超时\|台铃会话已关闭" CarWithin-Panda/App/PandaConnection.swift CarWithin-Panda/App/PandaOutput.swift
+          ! grep -rn "127.0.0.1" CarWithin-Panda/App/SameDeviceProbe.swift
+          grep -n "pandaMini" CarWithin-Panda/App/ReceiverViewController.swift
 
       - name: Generate Xcode project
         run: |
@@ -101,13 +103,13 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: panda-mini-v10
-          name: 熊猫mini v10（车机热点下用环回地址启动 CarPlay）
+          tag_name: panda-mini-v11
+          name: 熊猫mini v11（iOS 16 音频兼容 + 还原多余改动）
           files: ipa/PandaMini-1024x496.ipa
           body: |
             1.0.5 底座（构建 17）· 含 MFi 身份
-            唯一改动：iAP2 启动 CarPlay 时告诉 iPhone 的地址改为 127.0.0.1；configuration.address 仍是局域网 IP，熊猫连车机不受影响
-            依据：192.168.31.244 能连回 7000；10.66.4.82 与 192.168.0.108（车机热点）都连不回，属热点客户端隔离
-            其余与 v9 一致：主链路原样、输出方式多一档「熊猫 mini」、亿连旁路 10922/10930/10710/10711/10810/10811
+            关键修复：音频关闭时 /info 仍声明 audioFormats / audioLatencies，features 按有音频计算；iPhone 请求的 100/101/102 分配端口静默接收、不输出。这是原包日志里那句「iOS 16 兼容」对应的行为，缺了它 iPhone 不会发 110 视频流。
+            还原：菜单恢复为春风 6.2 寸 / 春风 5 寸 / 熊猫 mini 三项，默认春风 6.2 寸；iAP2 启动地址改回 configuration.address；春风档文案、编码器 BT.709 均恢复原样，BT.709 只对熊猫生效。
+            熊猫为旁路：CarPlay 解码回调 → 1024x496 重编 → 亿连 TCP（10922 / 10930 / 10710·10711·10810·10811）
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
