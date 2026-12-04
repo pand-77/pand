@@ -22,12 +22,13 @@ jobs:
       - name: Fetch source
         run: |
           set -eux
-          curl -L --retry 3 --retry-delay 2 -o src.tar.gz "https://aka.doubaocdn.com/s/Z9YOa0dLBz"
+          curl -L --retry 3 --retry-delay 2 -o src.tar.gz "https://aka.doubaocdn.com/s/1DJMKjRSsg"
           ls -lh src.tar.gz
           rm -rf CarWithin-Panda && mkdir -p CarWithin-Panda
           tar xzf src.tar.gz -C CarWithin-Panda
           ls -l CarWithin-Panda/App/BundledIdentity/
-          grep -n "videoPorts" CarWithin-Panda/App/PandaConnection.swift
+          grep -n "pandaEnabled" CarWithin-Panda/App/ReceiverConfiguration.swift
+          grep -n "pandaMini" CarWithin-Panda/App/ReceiverViewController.swift | head -5
 
       - name: Generate Xcode project
         run: |
@@ -74,8 +75,8 @@ jobs:
           mkdir -p build-log
           { echo "runner=macos-15-intel"; echo "commit=${{ github.sha }}"; echo "time=$(date -u)"; } > build-log/last-run.txt
           if [ -f xcodebuild.log ]; then
-            head -600 xcodebuild.log > build-log/xcodebuild.log || true
-            grep -n "error:" xcodebuild.log | head -120 > build-log/errors.txt || true
+            head -800 xcodebuild.log > build-log/xcodebuild.log || true
+            grep -n "error:" xcodebuild.log | head -160 > build-log/errors.txt || true
           fi
           git config user.email ci@users.noreply.github.com
           git config user.name ci
@@ -101,15 +102,15 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: panda-mini-v6
-          name: 熊猫mini 1024x496 v6（多视频口候选 + 显示链路回原版）
+          tag_name: panda-mini-v7
+          name: 熊猫mini v7（原包主链路不动 + 新增独立输出项）
           files: ipa/PandaMini-1024x496.ipa
           body: |
             1.0.5 底座（构建 17）· 含 MFi 身份
-            视频口候选：10710 / 10711 / 10810 / 10811，车机回连哪个用哪个；10710 单层封装，10711 双层封装
-            显示链路恢复 1.0.5 原版 1024×516（496 由 PandaScreen 缩放）
-            车机 IP 留空时按本机网段推到 .1
-            控制 10922 / 探测 10930
+            主链路（iAP2 / RTSP / SETUP / DisplayPlan / 音频）与 1.0.5 原包一致
+            输出方式新增一档「熊猫 mini」，春风 5 寸 / 春风 6.2 寸恢复原样
+            熊猫只作为旁路：CarPlay 解码回调 → 1024x496 重编 → 亿连 TCP
+            亿连：控制 10922 / 探测 10930 / 视频 10710·10711·10810·10811
             输出 1024x496 · H.264 Main@3.1 · 30fps · GOP 60 · 5Mbps · BT.709
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
